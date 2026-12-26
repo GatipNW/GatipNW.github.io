@@ -4,7 +4,7 @@
 # โลโก้องค์กรก็ต้องใหญ่เท่ากัน" + รอบสอง: "การ์ดโลโก้ดูไม่สวย ปรับให้สวยๆ"
 # - photo  : crop เต็มเฟรม (cover) + sharpen เบาๆ
 # - tall   : ภาพแนวตั้ง (ปกมังงะ/โปสเตอร์/Shorts) วางกลางบนพื้นหลังตัวเองเบลอ
-# - logo   : ★ 2026-09-13 การ์ดม่วงเข้ม + แผ่นรองขาวนวลมุมมน + กรอบทองหม่นบาง (ธีม Moon Library)
+# - logo   : ★ 2026-12 พื้นฟ้าพาสเทล + เมฆ + แผ่นขาวมุมมน (ธีม Sky Islands)
 # วิธีรัน:  python tools/gen_slides.py   (ต้องมี pillow + numpy)
 # ============================================
 import os
@@ -28,43 +28,27 @@ rng = np.random.default_rng(7)
 
 K = W / 1920.0  # ★ ตัวคูณสเกลลาย/กรอบ ให้สัดส่วนเท่าเดิมตอนขยายผืนผ้าใบ
 
-# ★ 2026-09-13 ธีม Moon Library: ม่วงเข้ม × ทองหม่น × ขาวนวล (ธีมวาชิ×ชาดเดิมถูกแทนที่)
-AI = (30, 24, 48)        # ม่วงเข้ม (พื้นการ์ด)
-AI2 = (52, 42, 80)       # ม่วงกลาง (ไล่สีตรงกลาง)
-KIN = (217, 181, 106)    # ทองหม่น
-PAPER = (243, 236, 221)  # ขาวนวล (แผ่นรองโลโก้ — โลโก้สีเข้มยังอ่านออก)
+# ★ 2026-12 ธีม Sky Islands: ฟ้าพาสเทล + เมฆนุ่ม + แผ่นขาวมุมมน (แทนการ์ดม่วงเข้ม/กรอบทอง)
+AI = (36, 28, 58)        # หมึกม่วง (เงา/พื้นหลังภาพแนวตั้ง)
+KIN = (255, 255, 255)    # เส้นขอบภาพแนวตั้ง
+PAPER = (255, 253, 248)  # แผ่นรองโลโก้ = สีการ์ดบนเว็บ
+_BG = None
 
 
-def moon_bg():
-    """การ์ดม่วงเข้ม: ไล่สว่างกลางการ์ด + ฝุ่นดาวจางๆ + vignette (แทนกระดาษวาชิเดิม)"""
-    yy, xx = np.mgrid[0:H, 0:W]
-    d = np.sqrt(((xx - W / 2) / (W / 2)) ** 2 + ((yy - H / 2) / (H / 2)) ** 2)
-    t = np.clip(1 - d * 0.9, 0, 1)[..., None]
-    base = np.array(AI, np.float32) * (1 - t) + np.array(AI2, np.float32) * t
-    base += rng.normal(0, 2.0, (H, W, 1)).astype(np.float32)
-    img = Image.fromarray(np.clip(base, 0, 255).astype(np.uint8))
-    d2 = ImageDraw.Draw(img, 'RGBA')
-    for _ in range(160):
-        x, y = int(rng.uniform(0, W)), int(rng.uniform(0, H))
-        r = rng.uniform(1, 2.6) * K
-        d2.ellipse([x - r, y - r, x + r, y + r], fill=(235, 228, 255, int(rng.uniform(40, 120))))
-    return img
-
-
-# (seigaiha ลายคลื่นเซกาอิฮะ ถูกถอด 2026-09-13 — ธีมใหม่ไม่ใช้)
-
-
-def gold_frame_v2(img, inset=None):
-    """กรอบทองหม่นเส้นเดียว + วงเล็บมุมบาง (ลดของตกแต่ง — บรีฟ 2026-09-13)"""
-    if inset is None:
-        inset = round(40 * K)
-    d = ImageDraw.Draw(img, 'RGBA')
-    x0, y0, x1, y1 = inset, inset, W - inset, H - inset
-    d.rectangle([x0, y0, x1, y1], outline=(*KIN, 150), width=max(1, round(2 * K)))
-    L = round(60 * K)
-    for cx, cy, sx, sy in ((x0, y0, 1, 1), (x1, y0, -1, 1), (x0, y1, 1, -1), (x1, y1, -1, -1)):
-        d.line([(cx, cy + sy * L), (cx, cy), (cx + sx * L, cy)], fill=(*KIN, 255), width=max(1, round(5 * K)))
-    return img
+def sky_bg():
+    """ฟ้าไล่สีลงชมพูอ่อน + เมฆเบลอ (ใบเดียวกันทุกโลโก้ — เลื่อนสไลด์แล้วพื้นไม่กระโดด)"""
+    global _BG
+    if _BG is None:
+        t = np.linspace(0, 1, H, dtype=np.float32)[:, None, None]
+        base = np.array((132, 200, 255), np.float32) * (1 - t) + np.array((255, 226, 240), np.float32) * t
+        img = Image.fromarray(np.broadcast_to(base, (H, W, 3)).astype(np.uint8)).convert('RGBA')
+        cl = Image.new('RGBA', (W, H), (255, 255, 255, 0))
+        d = ImageDraw.Draw(cl)
+        for cx, cy, r in ((.04, .86, .13), (.15, .95, .15), (.27, 1.0, .11), (.97, .80, .12), (.87, .93, .15), (.74, 1.01, .11), (.86, .10, .05), (.92, .12, .07), (.10, .16, .05), (.16, .14, .035)):
+            d.ellipse([W * (cx - r), H * cy - W * r, W * (cx + r), H * cy + W * r], fill=(255, 255, 255, 205))
+        cl = cl.filter(ImageFilter.GaussianBlur(round(14 * K)))
+        _BG = Image.alpha_composite(img, cl).convert('RGB')
+    return _BG.copy()
 
 
 def cover(src):
@@ -122,20 +106,20 @@ def logo(src, box=(0.56, 0.4)):
     if s > 1.2:
         im = im.filter(ImageFilter.UnsharpMask(radius=1.6, percent=150, threshold=1))
 
-    bg = moon_bg()
+    bg = sky_bg()
     lx, ly = (W - im.width) // 2, (H - im.height) // 2
     # แผ่นรองขาวนวลมุมมน (โลโก้สีเข้ม/ดำยังอ่านออกบนการ์ดม่วง) + เงานุ่ม
     pad = round(90 * K)
     px0, py0 = lx - pad, ly - pad
     px1, py1 = lx + im.width + pad, ly + im.height + pad
     sh = Image.new('RGBA', (W, H), (0, 0, 0, 0))
-    ImageDraw.Draw(sh).rounded_rectangle([px0, py0 + round(18 * K), px1, py1 + round(18 * K)], round(28 * K), fill=(0, 0, 0, 110))
+    ImageDraw.Draw(sh).rounded_rectangle([px0, py0 + round(18 * K), px1, py1 + round(18 * K)], round(28 * K), fill=(60, 40, 110, 70))
     sh = sh.filter(ImageFilter.GaussianBlur(round(22 * K)))
     bg.paste(sh, (0, 0), sh)
-    ImageDraw.Draw(bg, 'RGBA').rounded_rectangle([px0, py0, px1, py1], round(28 * K), fill=(*PAPER, 255), outline=(*KIN, 200), width=max(1, round(2 * K)))
+    ImageDraw.Draw(bg, 'RGBA').rounded_rectangle([px0, py0, px1, py1], round(44 * K), fill=(*PAPER, 255))
 
     bg.paste(im, (lx, ly), im)
-    return gold_frame_v2(bg)
+    return bg
 
 
 JOBS = [

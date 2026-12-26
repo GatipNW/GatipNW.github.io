@@ -1,0 +1,417 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>v3 Sky Islands — Visual reference</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@500;800&family=Mitr:wght@500;600&family=Noto+Sans+Thai:wght@400;600&family=Noto+Sans+JP:wght@400;600&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* ★ ไฟล์นี้คือ "ภาพอ้างอิง" สำหรับผู้พัฒนา — ไม่ใช่ส่วนของเว็บจริง
+   ฉากเกาะวาดด้วย SVG เพื่อสื่อผัง/สีเท่านั้น ของจริง = shader ใน v3-shader-prototype.html */
+:root{
+  --sky-top:#9FD3FF;--sky-mid:#FFE3F1;--sky-low:#FFF4D6;
+  --isl-arcade:#5BC8F5;--isl-festival:#FF9F6B;--isl-library:#5DD6A8;--isl-studio:#FF7EB6;--isl-home:#FFC94D;
+  --card:#FFFDF8;--card-2:#F6F1FF;--line:#E7DFF5;--ink:#241C3A;--ink-2:#5A5072;--accent:#6A48F0;--accent-ink:#fff;
+  --r-s:12px;--r-m:18px;--r-l:24px;--r-pill:999px;
+  --sh-1:0 2px 6px rgba(60,40,110,.10);
+  --sh-2:0 18px 48px rgba(60,40,110,.18),0 2px 8px rgba(60,40,110,.08);
+  --f-display:'M PLUS Rounded 1c','Mitr',system-ui,sans-serif;
+  --f-body:'Inter','Noto Sans Thai','Noto Sans JP',system-ui,sans-serif;
+}
+*{box-sizing:border-box}
+body{margin:0;font-family:var(--f-body);color:var(--ink);background:#F4F0FA;line-height:1.7}
+h1,h2,h3{font-family:var(--f-display);margin:0}
+h2,h3{font-weight:600}
+.wrap{max-width:1180px;margin:0 auto;padding:40px 24px 80px}
+.sec{margin-top:56px}
+.sec>h2{font-size:22px;margin-bottom:6px}
+.sec>p.note{color:var(--ink-2);margin:0 0 18px;font-size:15px}
+
+/* ── Scene mock ── */
+.scene{position:relative;border-radius:28px;overflow:hidden;box-shadow:var(--sh-2);aspect-ratio:16/9;
+  background:linear-gradient(180deg,var(--sky-top) 0%,var(--sky-mid) 58%,var(--sky-low) 100%)}
+.scene svg{position:absolute;inset:0;width:100%;height:100%}
+.topbar{position:absolute;left:16px;right:16px;top:14px;display:flex;align-items:center;gap:8px;z-index:3}
+.brand{font-family:var(--f-display);font-weight:800;font-size:15px;line-height:1.05;letter-spacing:.04em;
+  background:rgba(255,253,248,.85);padding:8px 14px;border-radius:var(--r-m);box-shadow:var(--sh-1)}
+.brand small{display:block;font-size:10px;letter-spacing:.3em;color:var(--accent)}
+.spacer{flex:1}
+.pill{font:600 14px var(--f-body);border:0;border-radius:var(--r-pill);padding:9px 16px;background:rgba(255,253,248,.9);
+  color:var(--ink);box-shadow:var(--sh-1);cursor:pointer}
+.pill.primary{background:var(--accent);color:var(--accent-ink)}
+.seg{display:flex;background:rgba(255,253,248,.9);border-radius:var(--r-pill);padding:3px;box-shadow:var(--sh-1)}
+.seg button{font:600 13px var(--f-body);border:0;background:none;border-radius:var(--r-pill);padding:6px 11px;color:var(--ink-2);cursor:pointer}
+.seg button[aria-pressed=true]{background:var(--ink);color:#fff}
+.label{position:absolute;transform:translate(-50%,-100%);z-index:2;font:800 14px var(--f-display);background:var(--card);
+  color:var(--ink);padding:7px 14px 7px 10px;border-radius:var(--r-pill);box-shadow:var(--sh-1);white-space:nowrap;
+  display:flex;align-items:center;gap:8px;border:0;cursor:pointer}
+.label i{width:12px;height:12px;border-radius:50%;display:inline-block}
+.label:hover{transform:translate(-50%,-110%)}
+.label::after{content:'';position:absolute;left:50%;bottom:-6px;margin-left:-6px;border:6px solid transparent;border-top-color:var(--card);border-bottom:0}
+.hint{position:absolute;left:50%;bottom:18px;transform:translateX(-50%);z-index:2;background:rgba(36,28,58,.78);color:#fff;
+  font-size:14px;padding:8px 16px;border-radius:var(--r-pill)}
+
+/* ── Hero mock ── */
+.hero{position:absolute;left:5%;top:50%;transform:translateY(-50%);z-index:3;width:min(400px,44%);
+  background:rgba(255,253,248,.82);backdrop-filter:blur(12px);border-radius:var(--r-l);padding:26px 26px 22px;box-shadow:var(--sh-2)}
+.hero h1{font-size:34px;line-height:1.02;letter-spacing:.02em;
+  background:linear-gradient(90deg,#6A48F0,#FF7EB6 60%,#FF9F6B);-webkit-background-clip:text;background-clip:text;color:transparent}
+.hero .tag{font:800 12px var(--f-display);letter-spacing:.4em;color:var(--ink-2);margin:6px 0 12px}
+.hero .role{font-weight:600;font-size:15px}
+.hero .pair{display:inline-block;margin-top:4px;font:800 13px var(--f-display);background:var(--card-2);padding:3px 10px;border-radius:var(--r-pill);color:var(--accent)}
+.hero .cta{display:flex;gap:10px;margin-top:18px;flex-wrap:wrap}
+.hero .cta .pill{font-size:15px;padding:12px 20px}
+
+/* ── Palette ── */
+.sw{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
+.sw div{border-radius:var(--r-m);overflow:hidden;background:var(--card);box-shadow:var(--sh-1);font-size:13px}
+.sw span{display:block;height:64px}
+.sw p{margin:0;padding:8px 12px}
+.sw code{color:var(--ink-2)}
+
+/* ── Type ── */
+.type{background:var(--card);border-radius:var(--r-l);padding:24px;box-shadow:var(--sh-1);display:grid;gap:14px}
+.type .d{font:800 30px var(--f-display)}
+.type .t{font:500 24px 'Mitr',sans-serif}
+.type .b{font-size:17px;max-width:62ch}
+.type .bj{font-family:'Noto Sans JP',sans-serif;font-size:17px;line-height:1.8;max-width:40em}
+.type small{color:var(--ink-2)}
+
+/* ── Card mock ── */
+.split{display:grid;grid-template-columns:1fr 480px;gap:0;border-radius:28px;overflow:hidden;box-shadow:var(--sh-2);min-height:620px;
+  background:linear-gradient(180deg,var(--sky-top),var(--sky-mid) 60%,var(--sky-low))}
+.split .dim{position:relative;overflow:hidden;filter:brightness(.85) saturate(.9)}
+.split .dim svg{position:absolute;inset:0;width:100%;height:100%}
+.sheet{position:relative;z-index:1;background:var(--card);border-top:6px solid var(--isl-arcade);display:flex;flex-direction:column}
+.sheet header{padding:18px 20px 0;display:flex;align-items:center;gap:12px}
+.sheet .ico{width:40px;height:40px;border-radius:12px;background:#E3F5FD;display:grid;place-items:center;font-size:20px}
+.sheet h3{font-size:20px;flex:1}
+.sheet h3 small{display:block;font:600 12px var(--f-body);color:var(--ink-2);letter-spacing:.06em}
+.x{width:44px;height:44px;border-radius:50%;border:0;background:var(--card-2);font-size:18px;cursor:pointer;color:var(--ink)}
+.tabs{display:flex;gap:6px;padding:14px 20px 0}
+.tabs button{font:600 14px var(--f-body);border:1.5px solid var(--line);background:#fff;border-radius:var(--r-pill);padding:6px 14px;color:var(--ink-2)}
+.tabs button[aria-selected=true]{background:var(--ink);border-color:var(--ink);color:#fff}
+.body{padding:18px 20px 24px;overflow:auto;font-size:17px}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:16px}
+.stats div{background:#E3F5FD;border-radius:var(--r-m);padding:10px 12px}
+.stats b{display:block;font:800 28px var(--f-display);font-variant-numeric:tabular-nums;line-height:1.1}
+.stats span{font-size:13px;color:var(--ink-2);line-height:1.3;display:block}
+.body p{margin:0 0 12px;max-width:62ch}
+.bul{list-style:none;padding:0;margin:0 0 16px}
+.bul li{position:relative;padding-left:22px;margin:6px 0}
+.bul li::before{content:'';position:absolute;left:4px;top:.68em;width:8px;height:8px;border-radius:3px;background:var(--isl-arcade);transform:rotate(45deg)}
+.games{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.game{border:1.5px solid var(--line);border-radius:var(--r-m);padding:10px 12px;font-size:14px;line-height:1.45;background:#fff}
+.game b{display:block;font-size:14px}
+.game em{font-style:normal;font-size:12px;color:var(--ok,#1E9E6A);font-weight:600}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 14px}
+.chips span{font-size:13px;font-weight:600;background:var(--card-2);color:var(--ink-2);padding:3px 10px;border-radius:var(--r-pill)}
+
+/* ── Do/Don't ── */
+.dd{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.dd div{background:var(--card);border-radius:var(--r-l);padding:18px 22px;box-shadow:var(--sh-1)}
+.dd h3{font-size:17px;margin-bottom:6px}
+.dd ul{margin:0;padding-left:20px;font-size:15px}
+.do h3{color:#1E9E6A}.dont h3{color:#D2384A}
+
+/* ── Mobile mock ── */
+.phones{display:flex;gap:28px;flex-wrap:wrap}
+.phone{width:300px;height:620px;border-radius:40px;background:#1c1530;padding:10px;box-shadow:var(--sh-2)}
+.phone .scr{position:relative;width:100%;height:100%;border-radius:32px;overflow:hidden;
+  background:linear-gradient(180deg,var(--sky-top),var(--sky-mid) 60%,var(--sky-low))}
+.phone svg{position:absolute;left:-40%;top:6%;width:180%;height:auto}
+.phone .bs{position:absolute;left:0;right:0;bottom:0;height:64%;background:var(--card);border-radius:24px 24px 0 0;
+  border-top:6px solid var(--isl-home);padding:10px 16px;box-shadow:0 -10px 30px rgba(60,40,110,.18);font-size:15px}
+.phone .grab{width:40px;height:5px;border-radius:3px;background:var(--line);margin:0 auto 10px}
+.phone .bs h3{font-size:18px;margin-bottom:6px}
+.phone .row{display:flex;align-items:center;gap:10px;border:1.5px solid var(--line);border-radius:var(--r-m);padding:10px 12px;margin:8px 0;font-weight:600}
+.phone .hero{position:absolute;left:12px;right:12px;top:auto;bottom:16px;transform:none;width:auto;padding:18px}
+.phone .hero h1{font-size:26px}
+
+@media (max-width:900px){.split{grid-template-columns:1fr}.split .dim{min-height:260px}.dd{grid-template-columns:1fr}.hero{width:min(360px,70%)}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1 style="font-size:30px">v3 “Sky Islands” — Visual reference</h1>
+  <p style="color:var(--ink-2);margin:6px 0 0">ภาพอ้างอิงสำหรับผู้พัฒนา · สเปกเต็มอยู่ที่ <code>docs/redesign/v3-sky-islands.md</code> ·
+  ภาพเกาะด้านล่างเป็น SVG ร่างผัง · หน้าตาฉากจริงดูที่ <code>v3-shader-prototype.html</code> (GLSL raymarching ล้วน)</p>
+
+  <!-- 1. Overview scene -->
+  <section class="sec">
+    <h2>1 · ฉากรวม (หลังกด Explore)</h2>
+    <p class="note">มุมกล้อง isometric มองลงประมาณ 35° · ดวงอาทิตย์บนซ้ายหลัง · rim light ชมพูจากขวา · ป้ายชื่อเกาะเป็นปุ่ม HTML</p>
+    <div class="scene" id="scene1">
+      <div class="topbar">
+        <div class="brand">NIPITH WONGSIRIKUL<small>PORTFOLIO</small></div>
+        <div class="spacer"></div>
+        <button class="pill">🏝 Islands ▾</button>
+        <div class="seg"><button>TH</button><button aria-pressed="true">EN</button><button>JA</button></div>
+        <button class="pill" aria-label="Sound">🔊</button>
+        <button class="pill primary">📄 Resume</button>
+      </div>
+      <svg viewBox="0 0 1600 900" aria-hidden="true"><use href="#islands-art"/></svg>
+      <button class="label" style="left:27%;top:47%"><i style="background:var(--isl-arcade)"></i>Arcade Isle · Game localization</button>
+      <button class="label" style="left:30%;top:18%"><i style="background:var(--isl-festival)"></i>Festival Isle · Events</button>
+      <button class="label" style="left:74%;top:27%"><i style="background:var(--isl-library)"></i>Library Isle · Languages</button>
+      <button class="label" style="left:76%;top:58%"><i style="background:var(--isl-studio)"></i>Studio Isle · Content</button>
+      <button class="label" style="left:50%;top:66%"><i style="background:var(--isl-home)"></i>Home · Contact</button>
+      <div class="hint">Tap an island to fly there · or open ☰ Islands</div>
+    </div>
+  </section>
+
+  <!-- 2. Hero -->
+  <section class="sec">
+    <h2>2 · หน้าแรก (Hero)</h2>
+    <p class="note">ฉากเดียวกันอยู่ด้านหลัง (เบลอ/ขยับช้า) · การ์ดขาวโปร่ง 82% · ชื่อ + สายงาน + 2 ปุ่ม เห็นได้ในจอเดียว</p>
+    <div class="scene">
+      <svg viewBox="0 0 1600 900" aria-hidden="true" style="transform:scale(1.15) translateX(8%);filter:saturate(1.05)"><use href="#islands-art"/></svg>
+      <div class="topbar"><div class="spacer"></div><div class="seg"><button>TH</button><button aria-pressed="true">EN</button><button>JA</button></div></div>
+      <div class="hero">
+        <h1>NIPITH<br>WONGSIRIKUL</h1>
+        <div class="tag">PORTFOLIO</div>
+        <div class="role">Game Localization · LQA · Thai-market Marketing</div>
+        <span class="pair">JA / EN → TH</span>
+        <div class="cta"><button class="pill primary">🎮 Explore</button><button class="pill">📄 Read resume</button></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 3. Info card -->
+  <section class="sec">
+    <h2>3 · การ์ดข้อมูล (Desktop = side sheet 480px)</h2>
+    <p class="note">พื้นทึบ ตัวอักษรเข้ม 17px · แถบสีเกาะด้านบน · ฉากด้านซ้ายหรี่ 15% และหยุดหมุน · เนื้อหามาจาก <code>buildChapter()</code> เดิม</p>
+    <div class="split">
+      <div class="dim"><svg viewBox="0 0 1600 900" aria-hidden="true" style="transform:scale(1.9) translate(14%,-4%)"><use href="#islands-art"/></svg></div>
+      <aside class="sheet" role="dialog" aria-label="Sticky Rice · Cherry Kiss">
+        <header><div class="ico">🕹️</div><h3><small>ARCADE ISLE</small>Sticky Rice · Cherry Kiss</h3><button class="x" aria-label="Close">✕</button></header>
+        <div class="tabs" role="tablist"><button role="tab" aria-selected="true">Overview</button><button role="tab">Titles</button><button role="tab">Process</button></div>
+        <div class="body">
+          <div class="stats">
+            <div><b>13</b><span>titles with Thai on Steam</span></div>
+            <div><b>1M+</b><span>characters translated</span></div>
+            <div><b>6</b><span>steps owned per title</span></div>
+          </div>
+          <p>Thai localization and marketing for an indie visual-novel publisher — from the Thai title to the launch posts.</p>
+          <ul class="bul">
+            <li>Script translation and editing with a maintained glossary</li>
+            <li>Thai title naming and Thai font selection for the UI</li>
+            <li>Steam store page, LQA, and Thai-channel promotion</li>
+          </ul>
+          <div class="chips"><span>Translation</span><span>Editing</span><span>Thai title</span><span>Store page</span><span>LQA</span><span>Promotion</span></div>
+          <div class="games">
+            <div class="game"><b>Shop Simulator: Waifu Pillows</b>Shop Simulator: หมอนไวฟุ<br><em>● Thai on Steam</em></div>
+            <div class="game"><b>Hack ’n’ Stack</b>Translated<br><em style="color:#B7791F">● Release pending</em></div>
+            <div class="game"><b>18+ title</b>Cover hidden · tap to show<br><em>● Thai on Steam</em></div>
+            <div class="game"><b>18+ title</b>Cover hidden · tap to show<br><em>● Thai on Steam</em></div>
+          </div>
+        </div>
+      </aside>
+    </div>
+  </section>
+
+  <!-- 4. Mobile -->
+  <section class="sec">
+    <h2>4 · มือถือ (bottom sheet)</h2>
+    <p class="note">ซ้าย = hero บนจอ 300px · ขวา = เกาะ Home เปิดการ์ด Contact (ปุ่มแตะสูง ≥ 44px)</p>
+    <div class="phones">
+      <div class="phone"><div class="scr">
+        <svg viewBox="0 0 1600 900" aria-hidden="true"><use href="#islands-art"/></svg>
+        <div class="hero"><h1>NIPITH<br>WONGSIRIKUL</h1><div class="tag">PORTFOLIO</div>
+          <div class="role" style="font-size:14px">Game Localization · LQA · Thai-market Marketing</div><span class="pair">JA / EN → TH</span>
+          <div class="cta"><button class="pill primary">🎮 Explore</button><button class="pill">📄 Resume</button></div></div>
+      </div></div>
+      <div class="phone"><div class="scr">
+        <svg viewBox="0 0 1600 900" aria-hidden="true" style="left:-120%;width:330%;top:-8%"><use href="#islands-art"/></svg>
+        <div class="bs"><div class="grab"></div><h3>Home · Contact &amp; documents</h3>
+          <div class="row">✉️ Email</div><div class="row">💼 LinkedIn</div>
+          <div class="row">📄 Resume (EN) · PDF</div><div class="row">📄 履歴書 · 職務経歴書</div><div class="row">🪪 Business card</div></div>
+      </div></div>
+    </div>
+  </section>
+
+  <!-- 5. Palette -->
+  <section class="sec">
+    <h2>5 · สี</h2>
+    <div class="sw">
+      <div><span style="background:var(--sky-top)"></span><p>Sky top<br><code>#9FD3FF</code></p></div>
+      <div><span style="background:var(--sky-mid)"></span><p>Sky mid<br><code>#FFE3F1</code></p></div>
+      <div><span style="background:var(--sky-low)"></span><p>Sky low<br><code>#FFF4D6</code></p></div>
+      <div><span style="background:var(--isl-arcade)"></span><p>Arcade<br><code>#5BC8F5</code></p></div>
+      <div><span style="background:var(--isl-festival)"></span><p>Festival<br><code>#FF9F6B</code></p></div>
+      <div><span style="background:var(--isl-library)"></span><p>Library<br><code>#5DD6A8</code></p></div>
+      <div><span style="background:var(--isl-studio)"></span><p>Studio<br><code>#FF7EB6</code></p></div>
+      <div><span style="background:var(--isl-home)"></span><p>Home<br><code>#FFC94D</code></p></div>
+      <div><span style="background:var(--card);border-bottom:1px solid var(--line)"></span><p>Card<br><code>#FFFDF8</code></p></div>
+      <div><span style="background:var(--ink)"></span><p>Ink (15.9:1 on card)<br><code>#241C3A</code></p></div>
+      <div><span style="background:var(--ink-2)"></span><p>Ink 2 (7.3:1)<br><code>#5A5072</code></p></div>
+      <div><span style="background:var(--accent)"></span><p>Accent (white text 5.5:1)<br><code>#6A48F0</code></p></div>
+    </div>
+  </section>
+
+  <!-- 6. Type -->
+  <section class="sec">
+    <h2>6 · ตัวอักษร</h2>
+    <div class="type">
+      <div class="d">Arcade Isle 13 <small style="font:500 14px var(--f-body)">M PLUS Rounded 1c 800 · หัวเกาะ/ตัวเลข</small></div>
+      <div class="t">เกาะอาเขต — งานแปลเกม <small style="font:400 14px var(--f-body)">Mitr 500 · หัวข้อไทย</small></div>
+      <div class="b">ดูแลการแปลภาษาไทยครบทุกขั้นตอน ตั้งแต่ตั้งชื่อเกมภาษาไทย เลือกฟอนต์ให้เข้ากับ UI ไปจนถึงหน้าร้าน Steam และการโปรโมตช่องทางไทย <small>— Noto Sans Thai 17px / 1.75</small></div>
+      <div class="bj">日本語・英語からタイ語へのゲームローカライズを担当。タイトル命名からストアページ、LQA、プロモーションまで一貫して対応しました。 <small>— Noto Sans JP 17px / 1.8</small></div>
+    </div>
+  </section>
+
+  <!-- 7. Do / Don't -->
+  <section class="sec">
+    <h2>7 · ทำ / ไม่ทำ</h2>
+    <div class="dd">
+      <div class="do"><h3>✓ ทำ</h3><ul>
+        <li>ฉาก 3D สวยเต็มที่ แต่ข้อมูลอยู่บนการ์ดพื้นทึบเสมอ</li>
+        <li>ป้ายและปุ่มเป็น HTML คมชัด แปลภาษาได้ กด Tab ได้</li>
+        <li>แสงอุ่น เงานุ่ม ขอบชมพู bloom เฉพาะจอตู้เกมกับโคม</li>
+        <li>ทุกโซนเปิดได้ใน 2 คลิกจากเมนู โดยไม่ต้องหาบนแผนที่</li>
+        <li>กระติ๊บ = ภาพ kratib.webp เดิม ทำเป็น billboard</li>
+      </ul></div>
+      <div class="dont"><h3>✕ ไม่ทำ</h3><ul>
+        <li>ตัวหนังสือวางบนภาพ 3D ที่ขยับ หรือบนพื้นโปร่งที่ฉากเห็นทะลุ</li>
+        <li>โทนมืด/นีออน หรือสีอิ่มเต็มทุกจุด (เลือกจุดเด่นแค่บางจุด)</li>
+        <li>intro เกิน 2.5 วินาที หรือข้ามไม่ได้</li>
+        <li>ปกเกม 18+ ในฉาก / hero / OG</li>
+        <li>วงเวท ลูกโลกจันทร์ โปริ่ง แฟรี่ มังกร (เจ้าของสั่งถอดแล้ว)</li>
+      </ul></div>
+    </div>
+  </section>
+</div>
+
+<!-- ─────────── Shared SVG art (islands) ─────────── -->
+<svg width="0" height="0" style="position:absolute">
+  <defs>
+    <radialGradient id="sun" cx="18%" cy="8%" r="60%"><stop offset="0" stop-color="#FFF6DA" stop-opacity=".95"/><stop offset=".35" stop-color="#FFF1D6" stop-opacity=".35"/><stop offset="1" stop-color="#FFF1D6" stop-opacity="0"/></radialGradient>
+    <linearGradient id="ray" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".55"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
+    <linearGradient id="dirt" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#F7D9B8"/><stop offset=".55" stop-color="#E9B8C9"/><stop offset="1" stop-color="#B9A6E6"/></linearGradient>
+    <radialGradient id="moonG" cx="40%" cy="35%" r="70%"><stop offset="0" stop-color="#FFFDF3"/><stop offset=".7" stop-color="#F4E9FF"/><stop offset="1" stop-color="#D9CCF5"/></radialGradient>
+    <radialGradient id="glow" r=".5"><stop offset="0" stop-color="#fff" stop-opacity=".9"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
+    <filter id="soft"><feGaussianBlur stdDeviation="6"/></filter>
+    <filter id="blur2"><feGaussianBlur stdDeviation="2"/></filter>
+
+    <!-- island template: top ellipse + cone below; color set via CSS var on <g> -->
+    <g id="cloud"><g fill="#fff"><circle cx="0" cy="0" r="34"/><circle cx="38" cy="-12" r="42"/><circle cx="82" cy="2" r="30"/><rect x="-10" y="0" width="100" height="30" rx="15"/></g><ellipse cx="38" cy="26" rx="56" ry="10" fill="#FFD3EA" opacity=".55"/></g>
+
+    <g id="islands-art">
+      <rect width="1600" height="900" fill="url(#sun)"/>
+      <!-- god rays -->
+      <g opacity=".5" style="mix-blend-mode:screen">
+        <polygon points="160,-40 260,-40 820,900 560,900" fill="url(#ray)"/>
+        <polygon points="320,-40 380,-40 1040,900 900,900" fill="url(#ray)" opacity=".7"/>
+      </g>
+      <!-- stars faint top-right -->
+      <g fill="#fff" opacity=".8"><circle cx="1320" cy="60" r="2"/><circle cx="1410" cy="110" r="1.6"/><circle cx="1500" cy="70" r="2.2"/><circle cx="1240" cy="130" r="1.4"/><circle cx="1460" cy="180" r="1.5"/></g>
+      <!-- moon -->
+      <circle cx="1060" cy="190" r="120" fill="url(#glow)" opacity=".7"/>
+      <circle cx="1060" cy="190" r="72" fill="url(#moonG)"/>
+      <circle cx="1040" cy="175" r="12" fill="#E3D6F7"/><circle cx="1085" cy="210" r="8" fill="#E3D6F7"/>
+      <!-- far clouds -->
+      <use href="#cloud" transform="translate(120 250) scale(1.1)" opacity=".85"/>
+      <use href="#cloud" transform="translate(1300 330) scale(1.3)" opacity=".9"/>
+      <use href="#cloud" transform="translate(640 120) scale(.8)" opacity=".7"/>
+
+      <!-- bridges -->
+      <g stroke="#B88D6B" stroke-width="3" fill="none" opacity=".85">
+        <path d="M560 500 Q690 560 760 600"/><path d="M560 512 Q690 572 760 612" stroke-dasharray="6 8"/>
+        <path d="M900 600 Q1030 560 1120 560"/><path d="M900 612 Q1030 572 1120 572" stroke-dasharray="6 8"/>
+      </g>
+
+      <!-- Festival isle (back-left) -->
+      <g transform="translate(470 250)">
+        <path d="M-150 30 Q0 280 150 30 Z" fill="url(#dirt)"/>
+        <ellipse cx="0" cy="30" rx="150" ry="52" fill="#9BE38A"/><ellipse cx="0" cy="24" rx="150" ry="48" fill="#B6F09F"/>
+        <ellipse cx="-10" cy="22" rx="110" ry="30" fill="#FFB98F" opacity=".35"/>
+        <!-- yatai -->
+        <rect x="-50" y="-40" width="100" height="56" rx="6" fill="#FFF1E2"/>
+        <path d="M-64 -40 L64 -40 L52 -72 L-52 -72 Z" fill="#FF9F6B"/>
+        <g fill="#fff" opacity=".8"><rect x="-44" y="-72" width="14" height="32"/><rect x="-16" y="-72" width="14" height="32"/><rect x="12" y="-72" width="14" height="32"/></g>
+        <circle cx="-58" cy="-20" r="11" fill="#FF5F6D"/><circle cx="58" cy="-20" r="11" fill="#FF5F6D"/>
+        <circle cx="-58" cy="-20" r="26" fill="url(#glow)" opacity=".5"/><circle cx="58" cy="-20" r="26" fill="url(#glow)" opacity=".5"/>
+        <path d="M-120 -10 Q0 -60 120 -10" stroke="#B88D6B" stroke-width="2" fill="none"/>
+        <g><polygon points="-90,-22 -80,-6 -70,-26" fill="#5BC8F5"/><polygon points="-40,-38 -30,-22 -20,-40" fill="#FFC94D"/><polygon points="30,-40 40,-24 50,-38" fill="#FF7EB6"/><polygon points="80,-26 90,-10 100,-22" fill="#5DD6A8"/></g>
+      </g>
+
+      <!-- Library isle (right) -->
+      <g transform="translate(1180 400)">
+        <path d="M-210 40 Q0 340 210 40 Z" fill="url(#dirt)"/>
+        <path d="M150 70 Q160 200 150 300" stroke="#CFEFFF" stroke-width="10" opacity=".8" fill="none"/>
+        <ellipse cx="0" cy="40" rx="210" ry="70" fill="#8EDDB3"/><ellipse cx="0" cy="32" rx="210" ry="64" fill="#A8EFC6"/>
+        <!-- tree -->
+        <rect x="-150" y="-60" width="14" height="70" rx="5" fill="#B88D6B"/>
+        <circle cx="-143" cy="-80" r="46" fill="#5DD6A8"/><circle cx="-118" cy="-60" r="30" fill="#7BE5BB"/><circle cx="-160" cy="-104" r="22" fill="#9BF0CC"/>
+        <!-- library dome -->
+        <rect x="-60" y="-70" width="150" height="100" rx="10" fill="#FFFDF8"/>
+        <path d="M-70 -70 Q15 -170 100 -70 Z" fill="#5DD6A8"/>
+        <path d="M-70 -70 Q15 -170 100 -70" stroke="#FFF" stroke-width="3" fill="none" opacity=".6"/>
+        <g fill="#FFD98A"><rect x="-40" y="-48" width="22" height="34" rx="11"/><rect x="4" y="-48" width="22" height="34" rx="11"/><rect x="48" y="-48" width="22" height="34" rx="11"/></g>
+        <g fill="url(#glow)" opacity=".6"><circle cx="-29" cy="-30" r="26"/><circle cx="15" cy="-30" r="26"/><circle cx="59" cy="-30" r="26"/></g>
+        <!-- book stacks -->
+        <g transform="translate(130 -8)"><rect x="0" y="0" width="34" height="10" rx="3" fill="#9DB8FF"/><rect x="3" y="-10" width="30" height="10" rx="3" fill="#C9A4FF"/><rect x="-2" y="-20" width="34" height="10" rx="3" fill="#7DE0C3"/></g>
+      </g>
+
+      <!-- Arcade isle (left front, biggest) -->
+      <g transform="translate(400 560)">
+        <path d="M-260 40 Q-20 380 250 40 Z" fill="url(#dirt)"/>
+        <path d="M-200 80 Q-210 200 -196 320" stroke="#CFEFFF" stroke-width="12" opacity=".85" fill="none"/>
+        <ellipse cx="-196" cy="322" rx="24" ry="8" fill="#fff" opacity=".7" filter="url(#blur2)"/>
+        <ellipse cx="0" cy="40" rx="260" ry="84" fill="#8FD7F0"/><ellipse cx="0" cy="30" rx="260" ry="78" fill="#B4ECA0"/>
+        <ellipse cx="0" cy="28" rx="190" ry="50" fill="#E6F7FF" opacity=".55"/>
+        <!-- awning -->
+        <path d="M-180 -110 L180 -110 L160 -140 L-160 -140 Z" fill="#fff"/>
+        <g fill="#5BC8F5"><path d="M-160 -140 L-120 -140 L-128 -110 L-180 -110 Z"/><path d="M-80 -140 L-40 -140 L-44 -110 L-92 -110 Z"/><path d="M0 -140 L40 -140 L44 -110 L-4 -110 Z"/><path d="M80 -140 L120 -140 L132 -110 L84 -110 Z"/></g>
+        <g stroke="#B88D6B" stroke-width="5"><line x1="-170" y1="-110" x2="-170" y2="10"/><line x1="170" y1="-110" x2="170" y2="10"/></g>
+        <!-- 4 cabinets -->
+        <g id="cabs">
+          <g transform="translate(-130 -70)"><rect width="56" height="96" rx="10" fill="#4de3ff"/><rect x="8" y="12" width="40" height="30" rx="5" fill="#0F2A4A"/><rect x="8" y="12" width="40" height="30" rx="5" fill="#9FF3FF" opacity=".55"/><rect x="6" y="50" width="44" height="10" rx="4" fill="#fff" opacity=".85"/><circle cx="28" cy="27" r="30" fill="url(#glow)" opacity=".45"/></g>
+          <g transform="translate(-60 -76)"><rect width="56" height="96" rx="10" fill="#ff6bd6"/><rect x="8" y="12" width="40" height="30" rx="5" fill="#3A0F38"/><rect x="8" y="12" width="40" height="30" rx="5" fill="#FFC2F0" opacity=".55"/><rect x="6" y="50" width="44" height="10" rx="4" fill="#fff" opacity=".85"/><circle cx="28" cy="27" r="30" fill="url(#glow)" opacity=".45"/></g>
+          <g transform="translate(10 -76)"><rect width="56" height="96" rx="10" fill="#a06bff"/><rect x="8" y="12" width="40" height="30" rx="5" fill="#22104A"/><rect x="8" y="12" width="40" height="30" rx="5" fill="#D9C4FF" opacity=".55"/><rect x="6" y="50" width="44" height="10" rx="4" fill="#fff" opacity=".85"/><circle cx="28" cy="27" r="30" fill="url(#glow)" opacity=".45"/></g>
+          <g transform="translate(80 -70)"><rect width="56" height="96" rx="10" fill="#ffd24d"/><rect x="8" y="12" width="40" height="30" rx="5" fill="#3A2A05"/><text x="28" y="34" text-anchor="middle" font-family="M PLUS Rounded 1c" font-weight="800" font-size="18" fill="#FFE9A6">?</text><rect x="6" y="50" width="44" height="10" rx="4" fill="#fff" opacity=".85"/></g>
+        </g>
+        <!-- rim light edge -->
+        <path d="M120 60 Q250 40 258 30" stroke="#FFB3D9" stroke-width="6" fill="none" opacity=".7"/>
+      </g>
+
+      <!-- Studio isle (right front) -->
+      <g transform="translate(1210 700)">
+        <path d="M-170 30 Q0 260 170 30 Z" fill="url(#dirt)"/>
+        <ellipse cx="0" cy="30" rx="170" ry="56" fill="#F7A9CC"/><ellipse cx="0" cy="24" rx="170" ry="52" fill="#B6F09F"/>
+        <rect x="-70" y="-60" width="110" height="80" rx="10" fill="#FFFDF8"/>
+        <path d="M-80 -60 L-15 -110 L50 -60 Z" fill="#FF7EB6"/>
+        <rect x="-50" y="-40" width="44" height="30" rx="5" fill="#2B1A3F"/><polygon points="-34,-32 -34,-18 -20,-25" fill="#FF5F6D"/>
+        <rect x="8" y="-40" width="22" height="30" rx="4" fill="#FFD98A"/>
+        <g transform="translate(70 -40)"><line x1="0" y1="0" x2="0" y2="50" stroke="#8C8AA6" stroke-width="4"/><path d="M-26 -6 Q0 -40 26 -6 Z" fill="#E7DFF5"/><circle cx="0" cy="-14" r="4" fill="#FF7EB6"/></g>
+        <g transform="translate(-120 -10)"><rect x="-4" y="0" width="8" height="26" fill="#8C8AA6"/><rect x="-10" y="-22" width="20" height="26" rx="10" fill="#241C3A"/></g>
+      </g>
+
+      <!-- Home isle (center front) + Gatip -->
+      <g transform="translate(800 700)">
+        <path d="M-130 24 Q0 220 130 24 Z" fill="url(#dirt)"/>
+        <ellipse cx="0" cy="24" rx="130" ry="44" fill="#F2D36B"/><ellipse cx="0" cy="18" rx="130" ry="40" fill="#C2F2A6"/>
+        <!-- mailbox -->
+        <g transform="translate(-70 -46)"><rect x="8" y="28" width="6" height="40" fill="#B88D6B"/><rect x="-6" y="0" width="34" height="30" rx="12" fill="#FFC94D"/><rect x="22" y="-6" width="4" height="16" fill="#FF5F6D"/></g>
+        <!-- bench -->
+        <rect x="40" y="0" width="56" height="8" rx="3" fill="#C9935E"/><rect x="44" y="8" width="5" height="12" fill="#A87747"/><rect x="88" y="8" width="5" height="12" fill="#A87747"/>
+        <!-- Gatip placeholder (real build = kratib.webp billboard) -->
+        <ellipse cx="0" cy="26" rx="26" ry="7" fill="#7A5AA8" opacity=".25" filter="url(#blur2)"/>
+        <g transform="translate(-22 -82)">
+          <rect x="0" y="0" width="44" height="106" rx="22" fill="#fff" opacity=".9" stroke="#FFC94D" stroke-width="3" stroke-dasharray="5 5"/>
+          <text x="22" y="50" text-anchor="middle" font-family="Inter" font-size="11" font-weight="600" fill="#5A5072">kratib</text>
+          <text x="22" y="64" text-anchor="middle" font-family="Inter" font-size="11" font-weight="600" fill="#5A5072">.webp</text>
+        </g>
+      </g>
+
+      <!-- sparkle motes -->
+      <g fill="#FFF3B0"><circle cx="300" cy="420" r="3"/><circle cx="660" cy="380" r="2.4"/><circle cx="980" cy="520" r="3"/><circle cx="1400" cy="560" r="2.2"/><circle cx="880" cy="300" r="2"/><circle cx="560" cy="760" r="2.6"/></g>
+      <!-- near clouds (foreground, partially cropped) -->
+      <use href="#cloud" transform="translate(-30 820) scale(1.8)"/>
+      <use href="#cloud" transform="translate(1420 860) scale(2)"/>
+    </g>
+  </defs>
+</svg>
+</body>
+</html>

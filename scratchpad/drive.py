@@ -20,9 +20,10 @@ import websocket  # pip install websocket-client
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SHOT = os.path.join(ROOT, 'scratchpad', 'shots')
-UDD = os.path.join(ROOT, 'scratchpad', 'edge-profile')
-PORT = 9222
-URL = 'http://localhost:8123'
+# DRIVE_PORT ต่างกัน = เปิด Edge เทสพร้อมกันได้หลายตัว (คนละโปรไฟล์)
+PORT = int(os.environ.get('DRIVE_PORT', 9222))
+UDD = os.path.join(ROOT, 'scratchpad', 'edge-profile' + ('' if PORT == 9222 else f'-{PORT}'))
+URL = f"http://localhost:{os.environ.get('SITE_PORT', 8123)}"
 
 EDGE = None
 for p in (r'C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe',
@@ -72,7 +73,9 @@ class CDP:
             pass
 
 
-def launch():
+def launch(gpu=False, url=None):
+    """gpu=True ใช้การ์ดจอจริง (ANGLE/D3D11) — จำเป็นสำหรับฉาก shader · ค่าเดิม = เรนเดอร์ซอฟต์แวร์ → เว็บเข้าโหมดภาพนิ่ง"""
+    url = url or URL
     shutil.rmtree(UDD, ignore_errors=True)
     proc = subprocess.Popen([
         EDGE,
@@ -82,12 +85,12 @@ def launch():
         '--headless=new',
         # ★ ห้ามมีเสียงตอนเทส (เจ้าของสั่ง 2026-07-20) — เกมเล่น BGM/SFX ตอนกด PRESS START
         '--mute-audio',
-        '--disable-gpu-sandbox',
+        *(['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] if gpu else ['--disable-gpu']),
         '--no-first-run',
         '--no-default-browser-check',
         '--disable-features=Translate,AcceptCHFrame',
         '--window-size=1440,900',
-        URL,
+        url,
     ], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
     # รอ target ของเราโผล่
@@ -98,10 +101,23 @@ def launch():
         except Exception:
             continue
         for t in tabs:
-            if t.get('type') == 'page' and 'localhost:8123' in t.get('url', ''):
+            if t.get('type') == 'page' and URL in t.get('url', ''):
                 return proc, t['webSocketDebuggerUrl']
     proc.kill()
     raise RuntimeError('เปิดแท็บ localhost:8123 ไม่สำเร็จ')
+
+
+def stop(proc, c=None):
+    """ปิดเฉพาะ Edge ที่เราเปิดเอง"""
+    try:
+        c.send('Browser.close')
+        c.close()
+    except Exception:
+        pass
+    try:
+        proc.wait(timeout=6)
+    except Exception:
+        proc.kill()
 
 
 def main():

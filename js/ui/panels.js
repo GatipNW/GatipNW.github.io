@@ -1,5 +1,5 @@
 // ============================================
-// panels.js — แผงเนื้อหาเมื่อเปิดวัตถุในห้องสมุดดวงจันทร์ (★ 2026-09-13)
+// panels.js — การ์ดข้อมูลเมื่อเปิดวัตถุบนเกาะ (★ v3: จอกว้าง = แผงขวา · มือถือ = bottom sheet)
 // - 1 วัตถุ = 1 "โซน" ที่มีหลาย "บท" (chapters = panel id เดิม) → หัวคงที่ + แถบเลือกบท
 // - ตู้เกม: รายชื่อเกมจาก GAMES (carousel + กริด + การ์ดรายละเอียด) — dataset เดียวกับ Resume Mode
 // - โต๊ะต้อนรับ: ติดต่อ (คัดลอกได้) · เอกสาร PDF (ซ่อนอัตโนมัติถ้าไฟล์ยังไม่พร้อม) · นามบัตร
@@ -9,7 +9,7 @@
 import { i18n } from '../i18n.js';
 import { audio } from '../audio.js';
 import { BRAND, SHOWCASE, GAMES } from '../data/content.js';
-import { OBJECTS } from '../world/objects.js';
+import { OBJECTS, islandOf } from '../data/islands.js';
 
 const REDUCED = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
   && localStorage.getItem('fx') !== 'full';
@@ -33,7 +33,7 @@ export function buildStats(stats) {
   const row = el('div', 'stat-row');
   for (const s of stats) {
     const chip = el('div', 'stat-chip');
-    chip.append(el('div', 'stat-v', s.v), el('div', 'stat-l', s.l));
+    chip.append(el('div', `stat-v${String(s.v).length > 5 ? ' long' : ''}`, s.v), el('div', 'stat-l', s.l));
     row.appendChild(chip);
   }
   return row;
@@ -664,58 +664,102 @@ function buildChannelHead(show) {
   return head;
 }
 
-// เนื้อหาของ 1 บท (panel id เดิม) — ใช้ทั้งใน panel เกมและเป็นฐานให้ Resume Mode
-export function buildChapter(id, { full = false } = {}) {
+// เนื้อหาของ 1 บท (panel id เดิม) แยกเป็นกลุ่ม → panel โชว์ทีละหน้า · Resume Mode ต่อกันยาว
+//   กลุ่ม: main(ไฮไลต์) work(ทำอะไร) games wall contact docs card
+function chapterParts(id, full) {
   const data = i18n.t(`panels.${id}`);
   if (!data) return null;
   const show = SHOWCASE[id] || {};
-  const frag = document.createDocumentFragment();
-  if (data.sub) frag.appendChild(el('p', 'chapter-sub', data.sub));
+  const out = [];
+  const add = (page, node) => { if (node) out.push([page, node]); };
+  if (data.sub) add('main', el('p', 'chapter-sub', data.sub));
+  if (!full && data.stats) add('main', buildStats(data.stats));   // ตัวเลขเด่นมาก่อนรูป
   if (!full && show.brands && show.brandsTop) {
-    if (data.brandsHead) frag.appendChild(el('div', 'brand-head', data.brandsHead));
+    if (data.brandsHead) add('main', el('div', 'brand-head', data.brandsHead));
     const zone = buildBrands(show.brands);
     zone.classList.add('top');
-    frag.appendChild(zone);
+    add('main', zone);
   }
-  if (!full && show.avatar) frag.appendChild(buildChannelHead(show));
-  if (!full && (show.hero || show.heroLogo)) frag.appendChild(buildHero(show, data.title));
-  if (!full && show.slides) frag.appendChild(buildCarousel(show.slides));
-  if (!full && show.wall) frag.appendChild(buildLogoWall(show.wall));
-  if (data.uses) frag.appendChild(buildUses(data.uses));
-  if (data.stats) frag.appendChild(buildStats(data.stats));
-  frag.appendChild(buildBullets(full ? data.lines : (data.brief || data.lines)));
-  if (show.gameGroups) frag.appendChild(full ? buildGamesList(show.gameGroups) : buildGamesShowcase(show.gameGroups));
-  if (!full && show.bigLogos) frag.appendChild(buildBigLogos(show.bigLogos));
-  if (!full && show.games) frag.appendChild(buildGames(show.games));
-  if (!full && show.brands && !show.brandsTop) frag.appendChild(buildBrands(show.brands));
-  else if (data.tags && (full || !show.brandsTop)) frag.appendChild(buildTags(data.tags));
-  if (data.contactHead) frag.appendChild(el('h3', 'sec-head', data.contactHead));
-  if (data.links) frag.appendChild(buildLinks(data.links));
-  if (data.docs) {
-    const docs = buildDocs(data.docs, data.docsHead);
-    if (docs) frag.appendChild(docs);
+  if (!full) {
+    if (show.avatar) add('main', buildChannelHead(show));
+    if (show.hero || show.heroLogo) add('main', buildHero(show, data.title));
+    if (show.slides) add('main', buildCarousel(show.slides));
+    if (show.wall) add('wall', buildLogoWall(show.wall));
   }
-  if (data.cardHead) frag.appendChild(buildCard(data));
+  if (data.uses) add('main', buildUses(data.uses));
+  if (full && data.stats) add('main', buildStats(data.stats));
+  add('work', buildBullets(full ? data.lines : (data.brief || data.lines)));
+  if (show.gameGroups) add('games', full ? buildGamesList(show.gameGroups) : buildGamesShowcase(show.gameGroups));
+  if (!full && show.bigLogos) add('games', buildBigLogos(show.bigLogos));
+  if (!full && show.games) add('games', buildGames(show.games));
+  if (!full && show.brands && !show.brandsTop) add('work', buildBrands(show.brands));
+  else if (data.tags && (full || !show.brandsTop)) add('work', buildTags(data.tags));
+  if (data.contactHead) add('contact', el('h3', 'sec-head', data.contactHead));
+  if (data.links) add(data.contactHead ? 'contact' : 'work', buildLinks(data.links));
+  if (data.docs) add('contact', buildDocs(data.docs, data.docsHead));
+  if (data.cardHead) add('card', buildCard(data));
+  return out;
+}
+
+export function buildChapter(id, { full = false } = {}) {
+  const parts = chapterParts(id, full);
+  if (!parts) return null;
+  const frag = document.createDocumentFragment();
+  for (const [, node] of parts) frag.appendChild(node);
   return frag;
+}
+
+function buildPages(id) {
+  const parts = chapterParts(id, false) || [];
+  // หน้าไฮไลต์ที่มีแค่บรรทัดเดียว → ยุบเข้าหน้าถัดไป ไม่ให้มีหน้าโล่ง
+  const lone = parts.filter(([p]) => p === 'main');
+  const first = parts.find(([p]) => p !== 'main')?.[0];
+  if (lone.length === 1 && first) {
+    const to = parts.some(([p]) => p === 'contact') ? 'contact' : first;
+    lone[0][0] = to;
+  }
+  const order = parts.some(([p]) => p === 'contact') ? ['contact', 'card', 'work', 'main'] : ['main', 'wall', 'work', 'games'];
+  return order.map((key) => {
+    const nodes = parts.filter(([p]) => p === key).map((x) => x[1]);
+    if (!nodes.length) return null;
+    const sec = el('section', `page p-${key}`);
+    sec.dataset.key = key;
+    sec.append(...nodes);
+    return sec;
+  }).filter(Boolean);
 }
 
 export class Panels {
   /**
-   * @param onOpenChange  callback(isOpen) — main ใช้หยุด/คืนการเดินของผู้เล่น
+   * @param onOpenChange  callback(isOpen) — main ใช้หยุดฉาก/ขยับกล้อง
    * @param onOpenZone    callback(zoneId) — main ใช้นับความคืบหน้า
    */
-  constructor({ onOpenChange, onOpenZone }) {
+  constructor({ onOpenChange, onOpenZone, onNext }) {
+    this.onNext = onNext;       // (id) → เปิดวัตถุถัดไปบนเกาะ · คืน null ถ้าไม่มีแล้ว
     this.onOpenChange = onOpenChange;
     this.onOpenZone = onOpenZone;
     this.root = document.getElementById('panel');
     this.box = document.getElementById('panel-box');
     this.titleEl = document.getElementById('panel-title');
+    this.kickerEl = document.getElementById('panel-kicker');
     this.tabsEl = document.getElementById('panel-tabs');
     this.bodyEl = document.getElementById('panel-body');
     this.closeBtn = document.getElementById('panel-close');
     this.scrollEl = document.getElementById('panel-scroll');
     this.openId = null;     // zone id (หรือ panel id ตรงๆ)
     this.chapter = 0;
+    this.page = 0;
+    this.pages = [];
+    this.prevBtn = document.getElementById('page-prev');
+    this.nextBtn = document.getElementById('page-next');
+    this.listEl = document.getElementById('page-list');
+    this.prevBtn.addEventListener('click', () => { audio.play('blip'); this.step(-1); });
+    this.nextBtn.addEventListener('click', () => { audio.play('blip'); this.step(1); });
+    window.addEventListener('keydown', (e) => {
+      if (!this.openId || e.defaultPrevented || !['ArrowRight', 'ArrowLeft'].includes(e.code)) return;
+      if (document.activeElement?.closest?.('.tab, .gcar-track, iframe, #lightbox') || document.querySelector('#lightbox:not(.hidden)')) return;
+      this.step(e.code === 'ArrowRight' ? 1 : -1);
+    });
 
     this.scrollEl.addEventListener('scroll', () => this.syncScrollCue(), { passive: true });
     window.addEventListener('resize', () => this.syncScrollCue());
@@ -776,10 +820,43 @@ export class Panels {
   }
 
   refresh() {
-    if (this.openId) this.render(this.openId, this.chapter);
+    if (this.openId) this.render(this.openId, this.chapter, this.page);
   }
 
-  render(id, chapter = 0) {
+  // เปลี่ยนหน้า: หน้า → บทถัดไป → วัตถุถัดไปบนเกาะ
+  step(d) {
+    const n = this.page + d, chapters = this.chaptersOf(this.openId);
+    if (n >= 0 && n < this.pages.length) this.showPage(n, d);
+    else if (chapters[this.chapter + d]) { this.render(this.openId, this.chapter + d, d < 0 ? 99 : 0); this.scrollEl.scrollTop = 0; }
+    else if (d > 0) { const nx = this.onNext?.(this.openId); if (nx) nx.go(); else this.close(); }
+  }
+
+  showPage(n, d = 1) {
+    this.page = n;
+    this.pages.forEach((p, i) => { p.hidden = i !== n; p.classList.toggle('back', d < 0); });
+    this.pages[n]?.querySelectorAll('.stat-chip, .bullets li').forEach((x, i) => x.style.setProperty('--i', i));
+    const T = i18n.t('ui.pages');
+    this.listEl.replaceChildren(...this.pages.map((p, i) => {
+      const b = el('button', 'pg' + (i === n ? ' on' : ''), T[p.dataset.key]);
+      b.type = 'button';
+      b.setAttribute('aria-current', i === n ? 'page' : 'false');
+      b.addEventListener('click', () => { audio.play('blip'); this.showPage(i, i > this.page ? 1 : -1); this.listEl.children[i].focus({ preventScroll: true }); });
+      return b;
+    }));
+    this.box.style.setProperty('--prog', (n + 1) / this.pages.length);
+    const chapters = this.chaptersOf(this.openId);
+    this.prevBtn.disabled = n === 0 && this.chapter === 0;
+    this.prevBtn.setAttribute('aria-label', i18n.t('ui.backPage'));
+    let next = '';
+    if (n === this.pages.length - 1) next = chapters[this.chapter + 1] ? i18n.t(`panels.${chapters[this.chapter + 1]}`).title : (this.onNext?.(this.openId)?.name || i18n.t('ui.close'));
+    document.getElementById('page-next-t').textContent = next;
+    this.nextBtn.classList.toggle('wide', !!next);
+    this.nextBtn.setAttribute('aria-label', next ? `${i18n.t('ui.nextPage')}: ${next}` : i18n.t('ui.nextPage'));
+    this.scrollEl.scrollTop = 0;
+    requestAnimationFrame(() => this.syncScrollCue());
+  }
+
+  render(id, chapter = 0, page = 0) {
     const chapters = this.chaptersOf(id);
     const zoneName = i18n.t('zones')?.[id];
     const first = i18n.t(`panels.${chapters[0]}`);
@@ -789,6 +866,15 @@ export class Panels {
     const cur = chapters[this.chapter];
     const data = i18n.t(`panels.${cur}`);
     this.titleEl.textContent = zoneName || data.title;
+    // สี + ชื่อเกาะที่หัวการ์ด
+    const isl = islandOf(id);
+    this.kickerEl.textContent = isl ? i18n.t(`islands.${isl.id}.name`) : '';
+    this.box.dataset.isl = isl?.id || '';
+    this.box.style.setProperty('--obj', OBJECTS.find((o) => o.id === id)?.color || '');
+    if (isl) {
+      this.box.style.setProperty('--isl', isl.color);
+      this.box.style.setProperty('--isl-deep', isl.deep);
+    }
 
     // แถบเลือกบท (เฉพาะโซนที่มี >1 บท) — role tablist + ลูกศรซ้ายขวา
     this.tabsEl.innerHTML = '';
@@ -823,11 +909,10 @@ export class Panels {
     }
 
     this.bodyEl.innerHTML = '';
-    if (chapters.length > 1) this.bodyEl.appendChild(el('h3', 'chapter-title', data.title));
-    const frag = buildChapter(cur);
-    if (frag) this.bodyEl.appendChild(frag);
+    this.pages = buildPages(cur);
+    this.bodyEl.append(...this.pages);
     this.closeBtn.setAttribute('aria-label', i18n.t('ui.close'));
-    requestAnimationFrame(() => this.syncScrollCue());
+    this.showPage(Math.min(page, this.pages.length - 1));
     return true;
   }
 

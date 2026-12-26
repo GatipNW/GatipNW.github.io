@@ -1,635 +1,480 @@
 // ============================================
-// main.js — bootstrap + game loop + เชื่อม intro เข้ากับเกม
+// main.js — บูต + สถานะหน้าจอ (★ v3 Sky Islands)
+//   hero → world (ทุกเกาะ) → island (โฟกัส 1 เกาะ) → การ์ดข้อมูล (Panels) / Resume Mode
 // ============================================
-
-import { Input } from './engine/input.js';
-import { Camera } from './engine/camera.js';
-import { Renderer } from './engine/renderer.js';
-import { Player } from './world/player.js';
-import { MAP } from './world/map.js';
-import { OBJECTS, DECOR } from './world/objects.js';
-import { IntroScene } from './ui/title.js';
-import { Panels } from './ui/panels.js';
-import { ResumeMode } from './ui/resume.js';
+import { ISLANDS, OBJECTS } from './data/islands.js';
+import { BRAND } from './data/content.js';
 import { i18n } from './i18n.js';
 import { audio } from './audio.js';
-import { BRAND } from './data/content.js';
-import { buildLinks } from './ui/panels.js';
+import { IslandScene } from './scene/scene.js';
+import { Hero } from './ui/hero.js';
+import { Labels } from './ui/labels.js';
+import { icon, plain } from './ui/icons.js';
+import { Panels, buildLinks } from './ui/panels.js';
+import { ResumeMode } from './ui/resume.js';
 
-// สไปรต์ตัวละคร (กระติ๊บ) — ใช้ webp ตัวเดียวกับ <img id="kratib"> ใน intro
-// จึงมาจาก cache ทันที ไม่ยิง request ซ้ำ (png เดิม 343KB → webp 60KB)
-const playerSprite = new Image();
-playerSprite.src = 'assets/kratib.webp';
+const $ = (id) => document.getElementById(id);
+const html = document.documentElement;
+const osReduced = matchMedia('(prefers-reduced-motion: reduce)');
+const store = (k, v) => { try { return v === undefined ? localStorage.getItem(k) : localStorage.setItem(k, v); } catch { return null; } };
+if (store('fx') === 'full') html.classList.add('fx-full');
+const reduced = () => osReduced.matches && !html.classList.contains('fx-full');
+const narrow = () => window.innerWidth <= 820;
 
-const canvas = document.getElementById('game-canvas');
-const renderer = new Renderer(canvas, { player: playerSprite });
-const input = new Input();
-const camera = new Camera(MAP.width, MAP.height);
-const player = new Player(MAP.spawn.x, MAP.spawn.y);
+let mode = 'hero';        // 'hero' | 'world'
+let focus = null;         // id เกาะที่โฟกัสอยู่
+let menuOpen = false;
+let ctaDue = false;
+const seen = new Set();
 
-// สิ่งกีดขวางทั้งหมด = กำแพง + วัตถุ solid + ของตกแต่ง
-const solids = [...MAP.walls, ...OBJECTS.filter((o) => o.solid), ...DECOR];
-renderer.decor = DECOR;
-
-// ระหว่าง intro: ห้ามเดิน และยังไม่วาดตัวละคร (กระติ๊บจะบินลงมาเอง)
-input.enabled = false;
-player.hidden = true;
-let inGame = false; // true หลัง intro จบ
-let menuOpen = false; // เมนูทางลัดเปิดอยู่
-
-// ลูกศรชี้ทางไปวัตถุที่เลือกจาก intro
-let waypoint = null;
-
-// ---- ระบบ interact (M2) ----
-const INTERACT_RANGE = 64; // ระยะจากขอบวัตถุ (world px)
-let hover = null;          // วัตถุที่อยู่ในระยะ interact ตอนนี้
-
-// หา "วัตถุที่ใกล้ที่สุดในระยะ" — วัดจากขอบ AABB ไม่ใช่จุดกลาง
-function findHover() {
-  let best = null;
-  let bestD = Infinity;
-  for (const o of OBJECTS) {
-    const dx = Math.max(o.x - player.x, 0, player.x - (o.x + o.w));
-    const dy = Math.max(o.y - player.y, 0, player.y - (o.y + o.h));
-    const d = Math.hypot(dx, dy);
-    if (d < INTERACT_RANGE && d < bestD) {
-      bestD = d;
-      best = o;
-    }
-  }
-  return best;
-}
-
-// เดินได้เฉพาะตอนอยู่ในเกม และไม่มี overlay (panel/resume) เปิดทับอยู่
-function refreshInputLock() {
-  input.enabled = inGame && !panels.isOpen && !resumeMode.isOpen && !menuOpen;
-  // ★ 2026-07-20: จอ ≤820px ต้องซ่อน HUD ตอนมี overlay เปิด — ไม่งั้นปุ่ม HUD
-  //   (fixed มุมขวาบน) ไปทับปุ่มปิด ✕ ของ panel จนกดไม่ได้ (ดู CSS THEME v2.9)
-  document.documentElement.classList.toggle(
-    'overlay-open', panels.isOpen || resumeMode.isOpen || menuOpen,
-  );
-  // ★ ป้ายวิธีเล่นต้องไม่ลอยทับกล่องข้อความ (z-index สูงกว่า panel)
-  if (panels.isOpen || resumeMode.isOpen) hintEl?.classList.add('gone');
-}
-
-// ★ 2026-07-20: ตัวนับความคืบหน้า "สำรวจแล้ว x/13 โซน"
-// ทำให้ผู้ชมอยากเปิดดูให้ครบ — ครบแล้วขึ้นข้อความฉลองสั้นๆ
-const progressEl = document.getElementById('progress');
-const seenZones = new Set();
-function renderProgress() {
-  if (!inGame) return;
-  const total = OBJECTS.length;
-  progressEl.textContent = seenZones.size >= total
-    ? i18n.t('ui.progressDone')
-    : `${i18n.t('ui.progress')} ${seenZones.size}/${total}`;
-  progressEl.classList.toggle('done', seenZones.size >= total);
-}
-
-// ★ 2026-07-20: การ์ดปิดท้ายเมื่อสำรวจครบทุกโซน — เปลี่ยน "คนดู" เป็น "คนทัก"
-//   (เดิมครบแล้วได้แค่ป้ายทอง ซึ่งไม่ได้พาไปไหนต่อ)
-const ctaEl = document.getElementById('cta');
-function showCta() {
-  document.getElementById('cta-head').textContent = i18n.t('resume.ctaHead');
-  document.getElementById('cta-body').textContent = i18n.t('resume.ctaBody');
-  const box = document.getElementById('cta-links');
-  box.innerHTML = '';
-  const contact = i18n.t('panels.desk');
-  if (contact?.links) box.appendChild(buildLinks(contact.links));
-  ctaEl.classList.remove('hidden');
-}
-document.getElementById('cta-close').addEventListener('click', () => {
-  audio.play('click');
-  ctaEl.classList.add('hidden');
+// ---------- ฉาก ----------
+let labels;
+const scene = new IslandScene({
+  canvas: $('scene'), fx: $('fx'), poster: $('poster'), reduced, onFrame: () => { labels?.place(); placeBubble(); },
 });
 
+// ลูกโป่งคำพูดของกระติ๊บ — ลอยเหนือหัวตัวจริงในฉาก (จอกว้าง ตอนเปิดการ์ด)
+const bubble = $('bubble');
+function placeBubble() {
+  if (!bubble.classList.contains('on')) return;
+  const k = scene.kr.pos, s = scene.live && scene.cam.project([k[0], k[1] + 2.05, k[2]]);
+  if (!s) return;
+  const w = bubble.offsetWidth / 2 + 12, max = window.innerWidth - $('panel-box').offsetWidth - 40;
+  bubble.style.transform = `translate(${Math.max(w, Math.min(max - w, s[0])).toFixed(1)}px,${Math.max(150, s[1]).toFixed(1)}px) translate(-50%,-100%)`;
+}
+function say(id) {
+  const text = id && !narrow() && scene.live ? i18n.t('ui.guide')[id] : '';
+  if (text) bubble.textContent = text;
+  bubble.classList.toggle('on', !!text);
+  placeBubble();
+}
+
+// พื้นที่จอที่ไม่โดน UI ทับ → กล้องจัดเฟรมให้พอดีในกรอบนี้
+function viewRect() {
+  const w = window.innerWidth, h = window.innerHeight, m = narrow();
+  if (mode === 'hero') {
+    const c = $('hero-card').getBoundingClientRect();
+    return m ? { l: 14, t: 26, r: w - 14, b: Math.max(170, h - c.height - 34) }
+      : { l: c.width + c.left + 24, t: 70, r: w - 24, b: h - 34 };
+  }
+  const side = panels.isOpen && !m ? $('panel-box').offsetWidth : 0, b = h - $('dock').offsetHeight - (m ? 16 : 34);
+  if (side) return { l: 30, t: 100, r: w - side - 60, b };
+  return { l: 22, t: focus && !m ? 124 : m ? 128 : 104, r: w - 22, b };
+}
+function applyView(ms, keep = false) {
+  const obj = panels?.isOpen && !narrow() && OBJECTS.some((o) => o.id === panels.openId);
+  scene.setView({ kind: mode === 'hero' ? 'hero' : obj ? 'object' : focus ? 'island' : 'all', id: obj ? panels.openId : focus, rect: viewRect() }, ms, keep);
+  scene.spin = mode === 'hero';
+  labels?.set(mode === 'hero' ? 'none' : focus && !narrow() ? focus : focus ? 'none' : 'all');
+  scene.kick();
+}
+scene.onResize = () => applyView(0, true);
+scene.onLive = () => applyView(0);
+scene.onOpen = () => { if (html.classList.contains('intro')) html.classList.add('opening'); };
+scene.onReveal = () => { html.classList.remove('intro'); setTimeout(() => html.classList.remove('opening'), 900); };
+scene.onLand = (isl) => { if (heard) audio.play(`land-${isl}`); };
+scene.onLaunch = (fall) => { if (heard && !fall) audio.play('jump'); };
+// เสียงเริ่มได้หลังผู้ใช้แตะ/กดอะไรสักอย่างแล้วเท่านั้น (กติกาเบราว์เซอร์)
+let heard = false;
+for (const t of ['pointerdown', 'keydown']) window.addEventListener(t, () => { heard = true; }, { once: true, capture: true });
+
+// ---------- การ์ดข้อมูล + Resume ----------
+function sync() {
+  const over = panels.isOpen || resume.isOpen || menuOpen;
+  scene.paused = resume.isOpen || menuOpen || (panels.isOpen && narrow());   // จอกว้าง: ฉากเคลื่อนไหวต่อข้างการ์ด
+  scene.covered = resume.isOpen;
+  html.classList.toggle('overlay-open', over);
+  html.classList.toggle('panel-open', panels.isOpen);
+  html.classList.toggle('resume-open', resume.isOpen);
+  scene.kick();
+}
 const panels = new Panels({
-  onOpenChange: refreshInputLock,
+  onOpenChange: (open) => {
+    sync();
+    say(open ? panels.openId : null);
+    renderDock();
+    if (mode === 'world' && !narrow()) applyView(900);
+    if (!open && ctaDue) { ctaDue = false; showCta(); }
+  },
+  onNext: (id) => {
+    const o = OBJECTS.find((x) => x.id === id), list = objectsOn(o?.island), nx = list[list.indexOf(o) + 1];
+    return nx && { name: i18n.t('zones')[nx.id], go: () => openObject(nx.id) };
+  },
   onOpenZone: (id) => {
-    if (seenZones.has(id)) return;
-    seenZones.add(id);
+    if (seen.has(id) || !OBJECTS.some((o) => o.id === id)) return;
+    seen.add(id);
+    labels.setSeen(seen);
     renderProgress();
-    if (seenZones.size === OBJECTS.length) {
-      audio.play('sparkle');
-      setTimeout(showCta, 700);   // รอ panel ที่เพิ่งเปิดให้ผู้ใช้อ่านก่อนสักครู่
-    }
+    if (seen.size === OBJECTS.length) { audio.play('sparkle'); ctaDue = true; }
   },
 });
-const resumeMode = new ResumeMode({ onOpenChange: refreshInputLock });
+const resume = new ResumeMode({ onOpenChange: sync });
 
-window.addEventListener('keydown', (e) => {
-  if (!inGame || panels.isOpen || resumeMode.isOpen) return;
-  if (['KeyE', 'Enter', 'Space'].includes(e.code) && hover) {
-    e.preventDefault();
-    openZone(hover.id);
-  }
-});
+// ---------- เดินทางระหว่างเกาะ ----------
+const objectsOn = (isl) => OBJECTS.filter((o) => o.island === isl);
 
-// ★ 2026-07-20: คลิกเพื่อเดิน + คลิกขวา interact (เจ้าของ: "การควบคุมไม่สมูทเลย")
-//   คลิกบนวัตถุ = เดินไปหาแล้ว "เปิด panel ให้เอง" เมื่อถึงระยะ (คลิกเดียวจบ)
-let clickIntent = null;   // id ของวัตถุที่ตั้งใจจะเปิดเมื่อเดินไปถึง
-let goalStuck = 0;        // จับเวลาเดินไม่ขยับ = ติดกำแพง → เลิกเดิน
-
-function screenToWorld(sx, sy) {
-  return { x: camera.left + sx / camera.scale, y: camera.top + sy / camera.scale };
+function goIsland(id, { open = true } = {}) {
+  enterWorld();
+  hideHint();
+  $('cta').classList.add('hidden');
+  if (focus !== id) { audio.play('blip'); focus = id; scene.travel(id); } else scene.kr.cheer();
+  scene.setHover(null);
+  renderDock();
+  applyView(1250);
+  const objs = objectsOn(id);
+  if (objs.length === 1 && open) { panels.open(objs[0].id); return; }   // เกาะที่มีเรื่องเดียว → เปิดการ์ดเลย
+  (narrow() ? $('dock-list').querySelector('button') : labels.get(objs[0].id))?.focus({ preventScroll: true });
 }
-
-// วัตถุที่ถูกคลิก (เผื่อขอบ 10px ให้กดง่ายขึ้น)
-function objectAt(wx, wy) {
-  return OBJECTS.find((o) => wx > o.x - 10 && wx < o.x + o.w + 10
-    && wy > o.y - 10 && wy < o.y + o.h + 10) ?? null;
+function goAll(refocus = true) {
+  const from = focus;
+  focus = null;
+  scene.setHover(null);
+  renderDock();
+  applyView(900);
+  if (from && refocus) labels.get(from)?.focus({ preventScroll: true });
 }
-
-// จุดยืนหน้าวัตถุ — ★ เลือก "ด้านที่ผู้เล่นอยู่ใกล้ที่สุด" ไม่ใช่ใต้วัตถุเสมอ
-//   ระบบเดินเป็นเส้นตรงไม่มี pathfinding ถ้าเล็งจุดฝั่งตรงข้าม ตัวละครจะไปโขกวัตถุแล้วค้าง
-//   (เจอตอนเทส: ยืนอยู่เหนือศิลาภาษาแล้วคลิก → เดินชนแล้วเลิก ไม่เปิด panel)
-function standPoint(o, from) {
-  const pad = 44;
-  const cx = o.x + o.w / 2;
-  const cy = o.y + o.h / 2;
-  const dx = from.x - cx;
-  const dy = from.y - cy;
-  const hx = o.w / 2 + pad;
-  const hy = o.h / 2 + pad;
-  let p = Math.abs(dx) / hx > Math.abs(dy) / hy
-    ? { x: cx + Math.sign(dx || 1) * hx, y: cy }
-    : { x: cx, y: cy + Math.sign(dy || 1) * hy };
-  // จุดที่เลือกต้องอยู่ในพื้นที่เดินได้จริง ไม่งั้นถอยไปใช้ "ด้านล่างวัตถุ"
-  const f = MAP.floor;
-  if (p.x < f.x0 + 30 || p.x > f.x1 - 30 || p.y < f.y0 + 30 || p.y > f.y1 - 30) {
-    p = { x: cx, y: Math.min(o.y + o.h + pad, f.y1 - 30) };
-  }
-  return p;
-}
-
-// วัตถุ solid ชิ้นแรกที่เส้นตรง (x0,y0)→(x1,y1) พาดผ่าน — ใช้กับการหลบสิ่งกีดขวาง
-// sample 12 จุดตามเส้น พอสำหรับห้องขนาดนี้ (วัตถุเล็กสุดกว้าง 90px)
-function blockerOnPath(x0, y0, x1, y1) {
-  const pad = 26;   // เผื่อครึ่งตัวผู้เล่น
-  for (let i = 1; i <= 12; i++) {
-    const k = i / 12;
-    const px = x0 + (x1 - x0) * k;
-    const py = y0 + (y1 - y0) * k;
-    for (const o of OBJECTS) {
-      if (!o.solid) continue;
-      if (px > o.x - pad && px < o.x + o.w + pad
-        && py > o.y - pad && py < o.y + o.h + pad) return o;
-    }
-  }
-  return null;
-}
-
-// ระยะจากขอบ AABB ถึงผู้เล่น (สูตรเดียวกับ findHover) — ใช้ตัดสินว่าเปิด panel ได้ไหม
-function edgeDist(o) {
-  const dx = Math.max(o.x - player.x, 0, player.x - (o.x + o.w));
-  const dy = Math.max(o.y - player.y, 0, player.y - (o.y + o.h));
-  return Math.hypot(dx, dy);
-}
-
-function setGoal(wx, wy, obj) {
-  clickIntent = obj ? obj.id : null;
-  const p = obj ? standPoint(obj, player) : { x: wx, y: wy };
-  input.moveGoal = { x: p.x, y: p.y, px: player.x, py: player.y };
-  goalStuck = 0;
-  renderer.addClickFx(wx, wy, obj ? obj.color : '#bfe3ff');
-  audio.play('blip');
-}
-
-input.onRightClick = (sx, sy) => {
-  // คลิกขวา = หยุดเดิน + คุยกับวัตถุที่อยู่ในระยะ (แทนเมนูบันทึกภาพของเบราว์เซอร์)
-  clickIntent = null;
-  const w = screenToWorld(sx, sy);
-  renderer.addClickFx(w.x, w.y, '#ffd24d');
-  if (hover && !panels.isOpen && !resumeMode.isOpen) openZone(hover.id);
-};
-
-// เปิดโซนจากในห้อง (มีท่า interact) — เมนูทางลัดเรียก panels.open ตรงๆ ไม่ต้องมีท่า
-function openZone(id) {
-  player.interact();
+function openObject(id) {
+  const o = OBJECTS.find((x) => x.id === id);
+  if (!o) return;
+  enterWorld();
+  hideHint();
+  if (focus !== o.island) { focus = o.island; scene.travel(o.island); renderDock(); if (narrow()) applyView(900); } else scene.kr.cheer();
+  // การ์ดเด้งออกมาจากตัววัตถุในฉาก
+  const at = scene.screen(scene.labelPoint(o));
+  if (at) { $('panel-box').style.setProperty('--fx', `${at[0] - window.innerWidth * 0.74}px`); $('panel-box').style.setProperty('--fy', `${at[1] - window.innerHeight * 0.5}px`); }
   panels.open(id);
+  // ปิดการ์ดแล้วโฟกัสกลับที่ป้ายของวัตถุนี้ (ปุ่มเดิมในเมนูหายไปแล้ว)
+  if (!panels.returnFocus?.isConnected || panels.returnFocus === document.body || !panels.returnFocus.getClientRects().length) {
+    panels.returnFocus = narrow() ? $('dock-list').querySelector(`[data-id="${id}"]`) : labels.get(id);
+  }
+  scene.setHover({ island: o.island, object: id });
 }
 
-// ★ 2026-07-20: ป้ายบอกวิธีเล่น — โผล่ 6 วิแรกหลังเข้าห้องแล้วจางหายเอง
-//   ข้อความเปลี่ยนตามอุปกรณ์ (เมาส์/คีย์บอร์ด vs จอสัมผัส) และตามภาษา
-const hintEl = document.getElementById('hint');
-let hintTimer = null;
-function showHint() {
-  hintEl.textContent = i18n.t(input.touch ? 'ui.hintTouch' : 'ui.hintKeys');
-  hintEl.classList.remove('hidden', 'gone');
-  clearTimeout(hintTimer);
-  hintTimer = setTimeout(() => {
-    hintEl.classList.add('gone');
-    setTimeout(() => hintEl.classList.add('hidden'), 600);
-  }, 6000);
-}
-
-// ปุ่ม interact ลอยสำหรับจอสัมผัส — โชว์เฉพาะตอนมีวัตถุในระยะ
-const interactBtn = document.getElementById('interact-btn');
-let interactShown = false;
-interactBtn.addEventListener('pointerdown', (e) => {
-  e.preventDefault();
-  if (hover && !panels.isOpen) openZone(hover.id);
-});
-
-function handleResize() {
-  renderer.resize();
-  camera.setViewport(renderer.screenW, renderer.screenH);
-}
-window.addEventListener('resize', handleResize);
-handleResize();
-camera.snapTo(player.x, player.y);
-
-// ---- ช่วงเปิดตัว ----
-const intro = new IntroScene({
-  // ตำแหน่ง/ขนาดของตัวละครบนจอ (px) — จุดหมายที่กระติ๊บใน intro จะบินลงไป
-  getPlayerRect: () => {
-    const s = camera.scale;
-    const feetY = (player.y + player.h / 2 - camera.top) * s;
-    const h = player.spriteH * s;
-    return {
-      cx: (player.x - camera.left) * s,
-      cy: feetY - h / 2,
-      h,
-    };
+const hero = new Hero({
+  onExplore: () => { scene.travel('home', 0.6); enterWorld(1700); showHint(); },
+  onResume: () => resume.open(),
+  onFullFx: () => {
+    const on = html.classList.toggle('fx-full');
+    store('fx', on ? 'full' : '');
+    applyView(0);
   },
-  onFinish: (targetId) => {
-    player.hidden = false;
-    inGame = true;
-    refreshInputLock();
-    waypoint = targetId ? OBJECTS.find((o) => o.id === targetId) ?? null : null;
-    homeBtn.classList.remove('hidden'); // เข้าห้องแล้วค่อยโชว์ปุ่มกลับหน้าหลัก + เมนูทางลัด
-    menuBtn.classList.remove('hidden');
-    progressEl.classList.remove('hidden');
-    renderProgress();
-    showHint();
-  },
+  reducedByOS: osReduced.matches,
 });
-intro.start();
-
-// Title วาดเสร็จแล้ว → ค่อยเริ่มดึงภาพห้อง (~490KB) แบบเงียบๆ เบื้องหลัง
-// ถ้าโหลดไม่ทันตอนเข้าห้อง renderer มี buildRoom เวกเตอร์เป็น fallback อยู่แล้ว
-requestAnimationFrame(() => requestAnimationFrame(() => renderer.preloadRoom()));
-
-// ---- ปุ่มกลับหน้าหลัก (Title) ----
-// screen transition: fade มืดก่อนค่อย reload (reduce motion = reload ทันที)
-const homeBtn = document.getElementById('home-btn');
-const screenFade = document.getElementById('screen-fade');
-const REDUCED_MOTION =
-  window.matchMedia('(prefers-reduced-motion: reduce)').matches &&
-  localStorage.getItem('fx') !== 'full';
-homeBtn.addEventListener('click', () => {
+function enterWorld(ms = 900) {
+  if (mode === 'world') return;
+  mode = 'world';
+  html.classList.replace('at-hero', 'in-world');
+  hero.hide();
+  renderDock();
+  renderProgress();
+  applyView(ms);
+}
+function goHero() {
   audio.play('click');
-  if (REDUCED_MOTION) {
-    location.reload(); // ภาษา/เสียง/FULL FX จำใน localStorage อยู่แล้ว
+  panels.close();
+  mode = 'hero';
+  focus = null;
+  html.classList.replace('in-world', 'at-hero');
+  $('cta').classList.add('hidden');
+  hideHint();
+  hero.show();
+  renderDock();
+  scene.travel('home');
+  applyView(1300);
+}
+
+labels = new Labels({
+  root: $('labels'), scene, onIsland: (id) => goIsland(id), onObject: (id) => { audio.play('blip'); openObject(id); },
+});
+
+// ---------- แถบนำทางถาวร ----------
+const tabs = ['all', ...ISLANDS.map((i) => i.id)].map((id) => {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = 'tab-isl';
+  b.dataset.go = id;
+  b.innerHTML = `<i aria-hidden="true">${icon(id)}</i><span></span>`;
+  b.style.setProperty('--c', ISLANDS.find((i) => i.id === id)?.color || '#8a78f0');
+  b.addEventListener('click', () => navTo(id));
+  $('dock-tabs').appendChild(b);
+  return b;
+});
+// การ์ดเปิดอยู่ → พาไปเปิดการ์ดแรกของเกาะใหม่เลย (อ่านต่อเนื่อง ไม่ต้องปิดก่อน)
+function navTo(id) {
+  if (id === 'all') { audio.play('click'); panels.close(); goAll(false); return; }
+  if (panels.isOpen) { if (focus !== id) openObject(objectsOn(id)[0].id); } else goIsland(id);
+}
+function renderDock() {
+  const dock = $('dock'), T = i18n.t('ui.tabs');
+  dock.classList.toggle('hidden', mode !== 'world');
+  tabs.forEach((b) => {
+    const id = b.dataset.go, on = id === (focus || 'all'), objs = objectsOn(id);
+    b.lastChild.textContent = T[id];
+    b.classList.toggle('on', on);
+    b.classList.toggle('seen', objs.length > 0 && objs.every((o) => seen.has(o.id)));
+    b.setAttribute('aria-current', on ? 'true' : 'false');
+  });
+  for (const k of ['l', 'r']) { const t = i18n.t(k === 'l' ? 'ui.spinL' : 'ui.spinR'); $(`spin-${k}`).setAttribute('aria-label', t); $(`spin-${k}`).title = t; }
+  const list = $('dock-list'), objs = focus ? objectsOn(focus) : [];
+  list.classList.toggle('hidden', objs.length < 2 || (!narrow() && !panels.isOpen));   // จอกว้างตอนการ์ดปิด: ป้ายในฉากทำหน้าที่นี้อยู่แล้ว
+  list.setAttribute('aria-label', i18n.t('ui.onIsland'));
+  list.replaceChildren(...objs.map((o) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.dataset.id = o.id;
+    b.className = `${seen.has(o.id) ? 'seen' : ''}${panels.openId === o.id ? ' on' : ''}`;
+    b.style.setProperty('--c', o.color);
+    b.textContent = i18n.t('zones')[o.id];
+    b.addEventListener('click', () => { audio.play('blip'); if (panels.openId !== o.id) openObject(o.id); });
+    return b;
+  }));
+  if (focus) {   // หัวข้อเกาะ (มือถือ): ชื่อ + ข้างในมีอะไร — จอสัมผัสชี้ค้างดูบรรทัดรองบนป้ายไม่ได้
+    const cap = document.createElement('p'), sub = document.createElement('small');
+    sub.textContent = i18n.t(`islands.${focus}.sub`);
+    cap.append(i18n.t(`islands.${focus}.name`), ' ', sub);
+    list.prepend(cap);
+  }
+}
+const spin = (d) => { audio.play('whoosh'); scene.orbit(d * Math.PI / 4); };
+$('spin-l').innerHTML = icon('left'); $('spin-r').innerHTML = icon('right');
+$('spin-l').addEventListener('click', () => spin(-1));
+$('spin-r').addEventListener('click', () => spin(1));
+
+// ---------- คลิก / ชี้ / ลากบนฉาก ----------
+const stage = $('stage');
+let down = null;
+const click = (hit) => {
+  if (!hit) { if (focus) goAll(false); return; }
+  if (hit.object) { audio.play('blip'); openObject(hit.object); } else if (hit.island !== focus) goIsland(hit.island);
+  else if (objectsOn(focus).length === 1) openObject(objectsOn(focus)[0].id);
+};
+let lastWho = -1;
+// ชาวบ้านทักทาย (คลิก หรือเอาเมาส์ไปชี้)
+const greet = (who) => { const t = i18n.t('ui.hello'); return scene.hello(who, t[(Math.random() * t.length) | 0]); };
+// ลาก = หมุนรอบโลก 360° (ขึ้นลง = ก้มเงย) มีแรงเฉื่อย · สองนิ้ว/ล้อเมาส์ = ซูม
+const touches = new Map();
+let pinch = 0;
+const gap = () => { const [a, b] = [...touches.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
+stage.addEventListener('pointerdown', (e) => {
+  if (e.button !== 0) return;
+  touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (touches.size === 2) { pinch = gap(); if (down) down.moved = true; }
+  else down = { x: e.clientX, y: e.clientY, px: e.clientX, py: e.clientY, t: e.timeStamp, v: 0, moved: false };
+  try { stage.setPointerCapture(e.pointerId); } catch { /* ตัวชี้หลุดไปแล้ว */ }
+});
+for (const el of [stage, $('labels')]) el.addEventListener('wheel', (e) => {   // ป้ายลอยทับฉากอยู่ ต้องซูมได้เหมือนกัน
+  if (mode !== 'world') return; e.preventDefault(); scene.zoomBy(Math.exp(Math.max(-80, Math.min(80, e.deltaY)) * 0.0016)); }, { passive: false });
+stage.addEventListener('pointermove', (e) => {
+  if (touches.has(e.pointerId)) touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (touches.size === 2) { const g = gap(); if (pinch) scene.zoomBy(pinch / g); pinch = g; return; }
+  if (down) {
+    if (Math.hypot(e.clientX - down.x, e.clientY - down.y) > 7) down.moved = true;
+    if (down.moved) {
+      const k = (narrow() ? 4.6 : 5.2) / Math.min(window.innerWidth, 1400), dx = e.clientX - down.px, dt = Math.max(1, e.timeStamp - down.t);
+      scene.orbit(-dx * k, (e.clientY - down.py) * 0.0028);
+      down.v = down.v * 0.6 + (-dx * k / dt) * 0.4;
+      stage.style.cursor = 'grabbing';
+    }
+    down.px = e.clientX; down.py = e.clientY; down.t = e.timeStamp;
     return;
   }
-  screenFade.classList.add('active');
-  setTimeout(() => location.reload(), 430); // รอ fade จบ (CSS 0.4s) ค่อยเริ่ม intro ใหม่
+  if (e.pointerType !== 'mouse' || mode === 'hero') return;   // (ตามองเมาส์ผูกที่ window ด้านล่าง)
+  const hit = scene.pick(e.clientX, e.clientY, focus);
+  scene.setHover(hit);
+  const who = focus && !hit?.object && scene.pickVillager(e.clientX, e.clientY);
+  if (who && who.n !== lastWho) greet(who);   // ชี้ชาวบ้าน = หันมาโบกมือ (ทักครั้งเดียวต่อการชี้หนึ่งครั้ง)
+  lastWho = who ? who.n : -1;
+  stage.style.cursor = who || (hit && (hit.object || hit.island !== focus)) ? 'pointer' : '';
+});
+window.addEventListener('pointermove', (e) => { if (scene.live) scene.lookAt(e.clientX, e.clientY); }, { passive: true });
+const up = (e) => {
+  const d = down;
+  touches.delete(e.pointerId);
+  if (touches.size) return;
+  down = null; pinch = 0;
+  stage.style.cursor = '';
+  if (d?.moved && e.timeStamp - d.t < 60 && !reduced()) scene.orbit(Math.max(-1, Math.min(1, d.v * 220)));   // ปล่อยมือแล้วไหลต่อ
+  if (!d || d.moved || e.type !== 'pointerup') return;
+  if (scene.cam.tw && !focus) { scene.finishView(); return; }   // คลิกระหว่างบินชมภาพรวม = ข้ามแอนิเมชัน
+  if (mode !== 'world') return;
+  const hit = scene.pick(e.clientX, e.clientY, focus), who = focus && !hit?.object && scene.pickVillager(e.clientX, e.clientY);
+  if (who) { if (greet(who)) audio.play('boing'); } else click(hit);
+};
+stage.addEventListener('pointerup', up);
+stage.addEventListener('pointercancel', up);
+stage.addEventListener('pointerleave', () => { if (!down) scene.setHover(null); });
+
+// ---------- คีย์บอร์ด ----------
+// จำไว้ตั้งแต่ capture ว่า Esc ครั้งนี้มีเจ้าของแล้ว (การ์ด/Resume/lightbox ปิดตัวเอง) — กันถอยกล้องซ้อน
+let busy = false;
+window.addEventListener('keydown', () => {
+  const lb = $('lightbox');
+  busy = panels.isOpen || resume.isOpen || menuOpen || !!(lb && !lb.classList.contains('hidden'));
+}, true);
+window.addEventListener('keydown', (e) => {
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (menuOpen) { menuKeys(e); return; }
+  if (busy) return;
+  if (e.code === 'Escape') {
+    if (!$('cta').classList.contains('hidden')) $('cta').classList.add('hidden');
+    else if (focus) { audio.play('click'); goAll(); }
+    else if (scene.cam.tw) scene.finishView();
+  } else if (e.code === 'KeyM' && mode === 'world') openMenu();
+  else if ((e.code === 'KeyQ' || e.code === 'KeyE') && mode === 'world') spin(e.code === 'KeyE' ? 1 : -1);
+  else if ((e.code === 'ArrowRight' || e.code === 'ArrowLeft') && mode === 'world') {
+    e.preventDefault();
+    const i = ISLANDS.findIndex((x) => x.id === focus), n = ISLANDS.length, d = e.code === 'ArrowRight' ? 1 : -1;
+    goIsland(ISLANDS[i < 0 ? (d > 0 ? 0 : n - 1) : (i + d + n) % n].id, { open: false });
+  }
 });
 
-// ---- ★ เมนูทางลัด (2026-09-13): เปิดหมวดไหนก็ได้โดยไม่ต้องเดิน — คีย์บอร์ดใช้ได้ ----
-const menuBtn = document.getElementById('menu-btn');
-const menuEl = document.getElementById('menu');
-const menuList = document.getElementById('menu-list');
+// ---------- เมนู: เปิดหมวดไหนก็ได้ใน 2 คลิก ----------
+const menuEl = $('menu'), menuBtn = $('menu-btn'), menuList = $('menu-list');
 function renderMenu() {
-  document.getElementById('menu-title').textContent = i18n.t('ui.menuTitle');
-  document.getElementById('menu-hint').textContent = i18n.t('ui.menuHint');
-  document.getElementById('menu-close').setAttribute('aria-label', i18n.t('ui.close'));
-  menuBtn.setAttribute('aria-label', i18n.t('ui.menu'));
-  menuBtn.title = i18n.t('ui.menu');
-  menuList.innerHTML = '';
-  const groups = i18n.t('ui.menuGroups');
-  const zones = i18n.t('zones') || {};
-  const byGroup = { arcade: [], library: [], reception: [] };
-  for (const o of OBJECTS) {
-    byGroup[o.type === 'arcade' ? 'arcade' : o.type === 'book' ? 'library' : 'reception'].push(o);
-  }
-  for (const [g, list] of Object.entries(byGroup)) {
-    if (!list.length) continue;
+  $('menu-title').textContent = i18n.t('ui.menuTitle');
+  $('menu-hint').textContent = i18n.t('ui.menuHint');
+  $('menu-close').setAttribute('aria-label', i18n.t('ui.close'));
+  menuList.replaceChildren();
+  const item = (cls, text, color, fn) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = `menu-item ${cls}`;
+    b.textContent = text;
+    if (color) b.style.setProperty('--c', color);
+    b.addEventListener('click', () => { closeMenu(); fn(); });
+    return b;
+  };
+  for (const isl of ISLANDS) {
+    const sec = document.createElement('section');
     const h = document.createElement('h3');
-    h.textContent = groups[g];
-    menuList.appendChild(h);
-    for (const o of list) {
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.className = 'menu-item' + (seenZones.has(o.id) ? ' seen' : '');
-      b.style.setProperty('--c', o.color);
-      const name = document.createElement('span');
-      name.textContent = zones[o.id] || o.id;
-      b.appendChild(name);
-      if (o.chapters.length > 1) {
-        const sub = document.createElement('small');
-        sub.textContent = o.chapters
-          .map((c) => (i18n.t(`panels.${c}`)?.title || c).replace(/^\S+\s/, ''))
-          .join(' · ');
-        b.appendChild(sub);
-      }
-      b.addEventListener('click', () => {
-        audio.play('blip');
-        closeMenu();
-        panels.close();
-        resumeMode.close();
-        panels.open(o.id);
-      });
-      menuList.appendChild(b);
-    }
+    h.style.setProperty('--c', isl.color);
+    h.textContent = `${i18n.t(`islands.${isl.id}.name`)} · ${i18n.t(`islands.${isl.id}.sub`)}`;
+    sec.append(h, ...objectsOn(isl.id).map((o) => item(seen.has(o.id) ? 'seen' : '', i18n.t('zones')[o.id], o.color, () => openObject(o.id))));
+    menuList.appendChild(sec);
   }
-  const r = document.createElement('button');
-  r.type = 'button';
-  r.className = 'menu-item resume';
-  r.textContent = i18n.t('resume.openTitle');
-  r.addEventListener('click', () => {
-    audio.play('click');
-    closeMenu();
-    panels.close();
-    resumeMode.open();
-  });
-  menuList.appendChild(r);
+  menuList.appendChild(item('resume', i18n.t('resume.openTitle'), null, () => resume.open()));
 }
 function openMenu() {
   if (menuOpen) return;
   menuOpen = true;
+  hideHint();
   renderMenu();
   menuEl.classList.remove('hidden');
-  refreshInputLock();
+  menuBtn.setAttribute('aria-expanded', 'true');
+  sync();
   audio.play('pop');
-  menuList.querySelector('button')?.focus({ preventScroll: true });
+  menuList.querySelector('button').focus({ preventScroll: true });
 }
 function closeMenu() {
   if (!menuOpen) return;
   menuOpen = false;
   menuEl.classList.add('hidden');
-  refreshInputLock();
+  menuBtn.setAttribute('aria-expanded', 'false');
+  sync();
   menuBtn.focus({ preventScroll: true });
 }
+function menuKeys(e) {
+  if (e.code === 'Escape') { e.preventDefault(); closeMenu(); return; }
+  if (e.code !== 'Tab') return;
+  const items = [...menuEl.querySelectorAll('button')], a = items[0], z = items[items.length - 1];
+  if (e.shiftKey && document.activeElement === a) { e.preventDefault(); z.focus(); }
+  else if (!e.shiftKey && document.activeElement === z) { e.preventDefault(); a.focus(); }
+}
 menuBtn.addEventListener('click', () => (menuOpen ? closeMenu() : openMenu()));
-document.getElementById('menu-close').addEventListener('click', () => { audio.play('click'); closeMenu(); });
+$('menu-close').addEventListener('click', () => { audio.play('click'); closeMenu(); });
 menuEl.addEventListener('pointerdown', (e) => { if (e.button === 0 && e.target === menuEl) closeMenu(); });
-window.addEventListener('keydown', (e) => {
-  if (e.code === 'Escape' && menuOpen) { e.preventDefault(); closeMenu(); }
-  if (e.code === 'KeyM' && inGame && !panels.isOpen && !resumeMode.isOpen && !menuOpen) openMenu();
-  if (e.code === 'Tab' && menuOpen) {
-    const items = [...menuEl.querySelectorAll('button')];
-    const first = items[0], last = items[items.length - 1];
-    if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
-    else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
-  }
-});
 
-// ---- ปุ่มเสียง ----
-const muteBtn = document.getElementById('mute-btn');
-function renderMuteBtn() {
-  muteBtn.textContent = audio.muted ? '🔇' : '🔊';
-  muteBtn.setAttribute('aria-label', i18n.t('ui.mute'));
-  muteBtn.setAttribute('aria-pressed', String(audio.muted));
-}
-muteBtn.addEventListener('click', () => {
-  audio.setMuted(!audio.muted);
-  renderMuteBtn();
+// ---------- แถบบน ----------
+$('home-btn').addEventListener('click', goHero);
+$('resume-btn').addEventListener('click', () => {
   audio.play('click');
+  if (resume.isOpen) resume.close(); else { panels.close(); resume.open(); }
 });
-renderMuteBtn();
-
-// ---- ปุ่มสลับภาษา (กดวน ไทย → EN → 日本語 ไม่ reload) ----
-const langBtn = document.getElementById('lang-btn');
-const LANG_ORDER = BRAND.langs.map((l) => l.id);
-function renderLangBtn() {
-  const cur = BRAND.langs.find((l) => l.id === i18n.lang);
-  langBtn.textContent = cur ? cur.label : i18n.lang;
-  langBtn.setAttribute('aria-label', i18n.t('ui.langBtn'));
-}
-langBtn.addEventListener('click', () => {
-  const next = LANG_ORDER[(LANG_ORDER.indexOf(i18n.lang) + 1) % LANG_ORDER.length];
-  i18n.set(next);
-  audio.play('blip');
+$('mute-btn').addEventListener('click', () => { audio.setMuted(!audio.muted); renderBar(); audio.play('click'); });
+const langBtns = BRAND.langs.map((l) => {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.textContent = l.id.toUpperCase();
+  b.dataset.lang = l.id;
+  b.setAttribute('aria-label', l.label);
+  b.addEventListener('click', () => { audio.play('blip'); i18n.set(l.id); });
+  $('lang-seg').appendChild(b);
+  return b;
 });
+$('brand-name').textContent = BRAND.logo;
+$('home-btn').insertAdjacentHTML('afterbegin', icon('house'));
+menuBtn.firstElementChild.innerHTML = icon('grid');
+$('brand-tag').textContent = BRAND.tagline;
 
-// ---- ปุ่ม Resume Mode (สำหรับ HR ที่รีบ — เปิดได้ตั้งแต่หน้า Title) ----
-const resumeBtn = document.getElementById('resume-btn');
-function renderResumeBtn() {
-  resumeBtn.textContent = i18n.t('resume.open');
-  resumeBtn.setAttribute('aria-label', i18n.t('resume.heading'));
-}
-resumeBtn.addEventListener('click', () => {
-  audio.play('click');
-  if (resumeMode.isOpen) {
-    resumeMode.close();
-  } else {
-    panels.close(); // เปิดทีละ overlay พอ
-    resumeMode.open();
-  }
-});
-
-// ป้ายชื่อลอยเหนือวัตถุ (ใช้หัวข้อเดียวกับ panel — ครบ 3 ภาษา) rebuild ตอนสลับภาษา
-let objectLabels = {};
-// perf: prompt เปลี่ยนแค่ตอนสลับภาษา/สลับ touch — เดิมเรียก i18n.t() ทุกเฟรม
-let promptText = '';
-let promptTouch = null;
-function rebuildLabels() {
-  objectLabels = {};
-  const zones = i18n.t('zones') || {};
-  for (const o of OBJECTS) {
-    objectLabels[o.id] = zones[o.id] || i18n.t(`panels.${o.chapters[0]}`)?.title || o.id;
-  }
-  promptTouch = null; // บังคับคำนวณ prompt ใหม่เฟรมถัดไป
-}
-
-// สลับภาษา → อัปเดตทุกอย่างที่แสดงข้อความอยู่ (resume/panel วาดใหม่ของตัวเองผ่าน onChange)
-i18n.onChange(() => {
-  document.documentElement.lang = i18n.lang;
-  // ป้ายวิธีเล่นยังโชว์อยู่ → เปลี่ยนภาษาตามทันที (ไม่งั้นค้างเป็นภาษาเดิม)
-  if (hintEl && !hintEl.classList.contains('hidden')) {
-    hintEl.textContent = i18n.t(input.touch ? 'ui.hintTouch' : 'ui.hintKeys');
-  }
-  if (!ctaEl.classList.contains('hidden')) showCta();
-  renderLangBtn();
-  renderResumeBtn();
-  renderMuteBtn();
-  interactBtn.setAttribute('aria-label', i18n.t('ui.interactBtn'));
-  document.getElementById('cta-close').setAttribute('aria-label', i18n.t('ui.close'));
+function renderBar() {
+  $('home-btn').setAttribute('aria-label', `${BRAND.logo} — ${i18n.t('ui.home')}`);
+  $('menu-text').textContent = i18n.t('ui.menu');
   menuBtn.setAttribute('aria-label', i18n.t('ui.menu'));
-  menuBtn.title = i18n.t('ui.menu');
-  rebuildLabels();
-  panels.refresh();
-  renderProgress();
-  if (menuOpen) renderMenu();
-  homeBtn.setAttribute('aria-label', i18n.t('ui.home'));
-});
-document.documentElement.lang = i18n.lang;
-renderLangBtn();
-renderResumeBtn();
-renderMuteBtn();
-rebuildLabels();
-interactBtn.setAttribute('aria-label', i18n.t('ui.interactBtn'));
-homeBtn.setAttribute('aria-label', i18n.t('ui.home'));
-menuBtn.setAttribute('aria-label', i18n.t('ui.menu'));
-document.getElementById('cta-close').setAttribute('aria-label', i18n.t('ui.close'));
-
-// ---- game loop ----
-let lastTime = performance.now();
-let running = true;
-let elapsed = 0; // เวลารวม (วินาที) ใช้กับ animation glow
-let stepTimer = 0; // จังหวะเสียงฝีเท้า (วินาทีจนถึงก้าวถัดไป)
-
-// perf: object เดิมทุกเฟรม (เดิมสร้าง literal ใหม่ ~60 ครั้ง/วินาที)
-const drawState = {
-  camera, map: MAP, objects: OBJECTS, player,
-  time: 0, waypoint: null, hover: null, labels: null, prompt: '',
-};
-
-function frame(now) {
-  if (!running) return;
-
-  // delta time เป็นวินาที, cap ที่ 50ms กัน physics กระโดดหลังแท็บค้าง
-  let dt = (now - lastTime) / 1000;
-  lastTime = now;
-  dt = Math.min(dt, 0.05);
-  elapsed += dt;
-
-  // ---- คลิกเพื่อเดิน ----
-  if (input.clickTarget) {
-    const t = input.clickTarget;
-    input.clickTarget = null;
-    const w = screenToWorld(t.sx, t.sy);
-    setGoal(w.x, w.y, objectAt(w.x, w.y));
-  }
-  // จุดหมายถูกยกเลิก (กด WASD / จับจอย / คลิกขวา) → ล้างความตั้งใจจะเปิด panel ด้วย
-  if (!input.moveGoal && clickIntent) clickIntent = null;
-  if (input.moveGoal) {
-    const g = input.moveGoal;
-    const before = Math.hypot(player.x - g.px, player.y - g.py);
-    g.px = player.x;                     // ให้ getMoveVector รู้ตำแหน่งล่าสุด
-    g.py = player.y;
-    const d = Math.hypot(g.x - player.x, g.y - player.y);
-
-    // ★ A13: หลบสิ่งกีดขวาง 1 ระดับ (ไม่ใช่ A* เต็ม — ห้องโล่งพอ)
-    //   ถ้าเส้นตรงไปหาเป้าพาดผ่านวัตถุ solid ให้ตั้ง "จุดพัก" ที่มุมของวัตถุนั้น
-    //   ฝั่งที่อ้อมสั้นกว่า แล้วค่อยเดินต่อ = ไม่ไปยืนโขกอยู่หน้าตู้
-    if (!g.via && d > 40) {
-      const hit = blockerOnPath(player.x, player.y, g.x, g.y);
-      if (hit) {
-        // ★ 2026-09-13: เลือก "มุม" ของวัตถุที่ขวาง (ขยาย pad) ที่ทำให้ระยะ ผู้เล่น→มุม→เป้า สั้นสุด
-        //   และทั้งสองช่วงไม่โดนวัตถุเดิมขวางซ้ำ — เดิมเลือกฝั่งใกล้ผู้เล่นเสมอ ทำให้วัตถุแถวหลัง
-        //   (ตู้ซ้ายสุด/ชั้นขวาสุด) วนอยู่ที่จุดพักเดิมไม่ไปไหน (เจอตอนเทส walk_all.py)
-        const pad = 52;
-        const cl = (x, y) => ({
-          x: Math.min(Math.max(x, MAP.floor.x0 + 30), MAP.floor.x1 - 30),
-          y: Math.min(Math.max(y, MAP.floor.y0 + 30), MAP.floor.y1 - 30),
-        });
-        const corners = [
-          cl(hit.x - pad, hit.y - pad), cl(hit.x + hit.w + pad, hit.y - pad),
-          cl(hit.x - pad, hit.y + hit.h + pad), cl(hit.x + hit.w + pad, hit.y + hit.h + pad),
-        ];
-        let best = null;
-        let bestCost = Infinity;
-        for (const v of corners) {
-          const cost = Math.hypot(v.x - player.x, v.y - player.y) + Math.hypot(g.x - v.x, g.y - v.y);
-          const blockedA = blockerOnPath(player.x, player.y, v.x, v.y) === hit;
-          const blockedB = blockerOnPath(v.x, v.y, g.x, g.y) === hit;
-          const c2 = cost + (blockedA ? 400 : 0) + (blockedB ? 800 : 0);
-          if (c2 < bestCost) { bestCost = c2; best = v; }
-        }
-        g.via = best;
-        g.finalX = g.x;
-        g.finalY = g.y;
-        g.x = g.via.x;
-        g.y = g.via.y;
-      }
-    }
-    // ถึงจุดพักแล้ว → เล็งเป้าจริงต่อ
-    if (g.via && Math.hypot(g.x - player.x, g.y - player.y) < 26) {
-      g.x = g.finalX;
-      g.y = g.finalY;
-      g.via = null;
-      goalStuck = 0;
-    }
-
-    // ถึงแล้ว หรือเดินชนกำแพงจนไม่ขยับ 0.5 วิ → เลิก
-    goalStuck = before < 0.4 * dt * player.speed ? goalStuck + dt : 0;
-    if (d < 8 || goalStuck > 0.5) {
-      input.moveGoal = null;
-      // ★ เช็คด้วย "ระยะจากขอบวัตถุ" แบบเดียวกับระบบ interact — ถึงจะเดินไปติดขัด
-      //   แต่ถ้ายืนใกล้พอแล้วก็เปิดให้เลย (คลิกเดียวจบตามที่ตั้งใจ)
-      const target = clickIntent ? OBJECTS.find((o) => o.id === clickIntent) : null;
-      if (target && edgeDist(target) < INTERACT_RANGE + 12) openZone(target.id);
-      clickIntent = null;
-    }
-  }
-
-  player.update(dt, input, solids);
-  // ★ กล้องเล็งสูงกว่าตัวละครเล็กน้อย — หน้าต่าง/โลกอยู่ด้านบน (ของสวยที่สุดในห้อง) ไม่โดนตัดตอนยืนกลางห้อง
-  camera.follow(player.x, player.y - 56, dt);
-
-  // SFX ฝีเท้า: เล่นเป็นจังหวะระหว่างเดิน (ก้าวแรกดังทันทีที่ขยับ)
-  if (player.moving && !player.hidden) {
-    stepTimer -= dt;
-    if (stepTimer <= 0) {
-      audio.play('step');
-      stepTimer = 0.26; // ให้เข้ากับจังหวะ bob ของสไปรต์ตอนเดิน
-    }
-  } else {
-    stepTimer = 0;
-  }
-
-  // เดินถึงจุดหมายแล้ว → เอาลูกศรชี้ทางออก
-  if (waypoint) {
-    const dx = player.x - (waypoint.x + waypoint.w / 2);
-    const dy = player.y - (waypoint.y + waypoint.h / 2);
-    if (Math.hypot(dx, dy) < 170) waypoint = null;
-  }
-
-  // วัตถุใกล้ตัว → เรืองแสง + ป้าย prompt (ปิดไว้ตอน panel/resume เปิด)
-  hover = inGame && !panels.isOpen && !resumeMode.isOpen && !menuOpen ? findHover() : null;
-
-  // จอสัมผัส: โชว์ปุ่ม ✦ เฉพาะตอนมีวัตถุในระยะ (toggle class เฉพาะตอนสถานะเปลี่ยน)
-  // ป้ายวิธีเล่นยังโชว์อยู่แล้วเพิ่งรู้ว่าเป็นจอสัมผัส → สลับข้อความให้ตรงอุปกรณ์
-  if (input.touch && !hintEl.classList.contains('hidden')
-      && hintEl.textContent !== i18n.t('ui.hintTouch')) {
-    hintEl.textContent = i18n.t('ui.hintTouch');
-  }
-
-  const showInteract = !!(input.touch && hover);
-  if (showInteract !== interactShown) {
-    interactShown = showInteract;
-    interactBtn.classList.toggle('hidden', !showInteract);
-  }
-
-  if (promptTouch !== input.touch) {
-    promptTouch = input.touch;
-    promptText = i18n.t(input.touch ? 'ui.interactTouch' : 'ui.interact');
-  }
-
-  drawState.time = elapsed;
-  drawState.waypoint = waypoint;
-  drawState.hover = hover;
-  drawState.labels = objectLabels;
-  drawState.prompt = promptText;
-  renderer.draw(drawState);
-
-  requestAnimationFrame(frame);
+  $('resume-btn').innerHTML = icon('doc');
+  $('resume-btn').append(plain(i18n.t('resume.open')));
+  $('lang-seg').setAttribute('aria-label', i18n.t('ui.langBtn'));
+  langBtns.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.lang === i18n.lang)));
+  const m = $('mute-btn');
+  m.innerHTML = icon(audio.muted ? 'muted' : 'sound');
+  m.setAttribute('aria-label', i18n.t('ui.mute'));
+  m.setAttribute('aria-pressed', String(audio.muted));
+  $('cta-close').setAttribute('aria-label', i18n.t('ui.close'));
 }
-requestAnimationFrame(frame);
 
-// hook เล็กๆ สำหรับ automated test (อ่านสถานะเกมจากภายนอกได้ ไม่กระทบ logic)
-window.__game = {
-  player,
-  panels,
-  input,
-  renderer,
-  camera,         // ★ ให้เทสแปลง world ↔ screen ได้ (scratchpad/clickmove.py)
-  map: MAP,       // ให้เทสอ่านเรขาคณิตกำแพงได้ (scratchpad/walls.py)
-  objects: OBJECTS,
-  resume: resumeMode,
-  get hover() { return hover; },
-  get inGame() { return inGame; },
-};
+// ---------- ความคืบหน้า · คำใบ้ · การ์ดปิดท้าย ----------
+function renderProgress() {
+  const el = $('progress'), n = seen.size, all = OBJECTS.length;
+  el.textContent = n >= all ? plain(i18n.t('ui.progressDone')) : `${i18n.t('ui.progress')} ${n}/${all}`;
+  el.classList.toggle('done', n >= all);
+}
+let hintTimer = 0;
+const hintText = () => plain(i18n.t(matchMedia('(pointer: coarse)').matches ? 'ui.hintTouch' : 'ui.hintKeys'));
+function showHint() {
+  $('hint').textContent = hintText();
+  $('hint').classList.remove('gone');
+  clearTimeout(hintTimer);
+  hintTimer = setTimeout(hideHint, 9000);
+}
+function hideHint() { clearTimeout(hintTimer); $('hint').classList.add('gone'); }
+function showCta() {
+  $('cta-head').textContent = i18n.t('resume.ctaHead');
+  $('cta-body').textContent = i18n.t('resume.ctaBody');
+  $('cta-links').replaceChildren(buildLinks(i18n.t('panels.desk').links));
+  $('cta').classList.remove('hidden');
+}
+$('cta-close').addEventListener('click', () => { audio.play('click'); $('cta').classList.add('hidden'); });
 
-// หยุด loop เมื่อแท็บไม่ active (ประหยัดแบตและกัน dt สะสม)
-document.addEventListener('visibilitychange', () => {
-  if (document.hidden) {
-    running = false;
-  } else {
-    running = true;
-    lastTime = performance.now();
-    requestAnimationFrame(frame);
-  }
+i18n.onChange(() => {
+  html.lang = i18n.lang;
+  renderBar();
+  renderProgress();
+  renderDock();
+  panels.refresh();
+  if (panels.isOpen) say(panels.openId);
+  if (menuOpen) renderMenu();
+  if (!$('hint').classList.contains('gone')) $('hint').textContent = hintText();
+  if (!$('cta').classList.contains('hidden')) showCta();
+  if (mode === 'hero') applyView(0);   // การ์ดหน้าแรกสูงไม่เท่ากันแต่ละภาษา
+  scene.kick();
 });
+html.lang = i18n.lang;
+renderBar();
+renderProgress();
+if (html.classList.contains('intro')) {
+  scene.startIntro();
+  // แตะ/กดอะไรก็ข้ามได้ · ฉากยังไม่พร้อมใน 3 วิ = โชว์การ์ดเลย ไม่ให้ใครค้างอยู่ในเมฆ
+  const skip = () => { if (scene.live) scene.endIntro(); else html.classList.remove('intro'); };
+  window.addEventListener('pointerdown', skip, { once: true, capture: true });
+  window.addEventListener('keydown', skip, { once: true, capture: true });
+  setTimeout(() => { if (!scene.live) html.classList.remove('intro'); }, 3000);
+}
+applyView(0);
+scene.start();
+document.fonts?.ready.then(() => { labels.measure(); if (mode === 'hero') applyView(0); scene.kick(); });
+
+// hook สำหรับเทสอัตโนมัติ (scratchpad/)
+window.__game = {
+  scene, panels, resume, islands: ISLANDS, objects: OBJECTS, seen,
+  open: openObject, focusIsland: goIsland, goAll, goHero, explore: () => enterWorld(0),
+  get mode() { return mode; }, get focus() { return focus; }, get inGame() { return mode === 'world'; },
+};

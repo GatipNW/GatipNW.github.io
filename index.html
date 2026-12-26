@@ -1,16 +1,16 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" class="at-hero">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <!-- ★★ 2026-07-20: title/description/OG ต้องอยู่ใน HTML จริง ไม่ใช่ใส่ทีหลังด้วย JS
        บอทของ LinkedIn / X / Facebook / Google อ่านแต่ HTML ดิบ ไม่รัน JS
        ก่อนหน้านี้ title คือ "Interactive Game Resume" → แปะลิงก์แล้วขึ้นกล่องเปล่า
-       (document.title ยังถูกเขียนทับด้วย BRAND ใน title.js สำหรับคนที่เปิดจริง) -->
+       (title ใช้ค่านี้ตรงๆ ทุกภาษา ไม่มี JS เขียนทับ) -->
   <title>Nipith Wongsirikul — Game Localization · LQA · Thai-market Marketing (JA/EN→TH)</title>
-  <meta name="description" content="Nipith Wongsirikul — game localization (JA/EN→TH), LQA and Thai-market marketing. Portfolio and resume: 13 titles shipped with Thai on Steam, console LQA at DIGITAL HEARTS, JETRO pavilion at Thailand Game Show. Explore it as a small moon library, or read the plain resume.">
+  <meta name="description" content="Nipith Wongsirikul — game localization (JA/EN→TH), LQA and Thai-market marketing. Portfolio and resume: 13 titles shipped with Thai on Steam, console LQA at DIGITAL HEARTS, JETRO pavilion at Thailand Game Show. Explore it as a small world of sky islands, or read the plain resume.">
   <meta name="author" content="Nipith Wongsirikul">
-  <meta name="theme-color" content="#101226">
+  <meta name="theme-color" content="#6cbcff">
 
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Nipith Wongsirikul — Portfolio">
@@ -37,60 +37,82 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 
-  <!-- ★ preload เฉพาะของที่ "จอแรก" ต้องใช้ (2026-07-20 — แก้อาการค้างก่อนเข้า Title)
-       เดิมภาพห้อง/เฟอร์นิเจอร์แย่งแบนด์วิดท์กับฉากหลัง Title ทำให้ Title ขึ้นช้า ~5s
-       ภาพห้องย้ายไปโหลดทีหลังแล้ว (renderer.preloadRoom() ใน main.js) -->
-  <link rel="preload" as="image" href="assets/kratib.webp" fetchpriority="high">
-  <link rel="preload" as="image" href="assets/bg-sky.webp">
-  <link rel="preload" as="image" href="assets/bg-mid.webp">
-  <link rel="preload" as="image" href="assets/bg-near.webp">
-  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;600;700&family=Noto+Sans+JP:wght@400;600;700&family=Orbitron:wght@500;700;900&family=Shippori+Mincho:wght@500;600;700;800&family=Noto+Serif+Thai:wght@500;600;700&display=swap" rel="stylesheet">
+  <script>/* ฉากเปิดแหวกเมฆ — ไม่เล่นถ้าผู้ใช้ปิดแอนิเมชัน / ?intro=0 / ?gl=0 */
+    (function(){var q=location.search,r=matchMedia('(prefers-reduced-motion: reduce)').matches;try{if(localStorage.fx==='full')r=false}catch(e){}
+      if(!r&&!/[?&](intro|gl)=0/.test(q))document.documentElement.classList.add('intro')})()</script>
+  <!-- จอแรก = ภาพนิ่งของฉาก (poster) + การ์ดชื่อ · shader คอมไพล์เบื้องหลังแล้วเฟดเข้ามาแทน -->
+  <link rel="preload" as="image" href="assets/v3/islands-wide.webp" media="(min-aspect-ratio: 85/100)" fetchpriority="high">
+  <link rel="preload" as="image" href="assets/v3/islands-tall.webp" media="(max-aspect-ratio: 85/100)" fetchpriority="high">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=M+PLUS+Rounded+1c:wght@700;800&family=Mitr:wght@500;600&family=Noto+Sans+JP:wght@400;600;700&family=Noto+Sans+Thai:wght@400;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
-  <canvas id="game-canvas"></canvas>
-
-  <!-- ช่วงเปิดตัว: ข้อความทั้งหมดถูกเติมโดย JS จาก content.js -->
-  <!-- ตัวบอกสถานะระหว่างรอโมดูล/ฟอนต์โหลด (CSS ล้วน ไม่รอ JS)
-       title.js ลบทิ้งทันทีที่ Title พร้อม — กันจอว่างเปล่าดูเหมือนเว็บค้าง -->
-  <div id="boot"><span class="boot-moon">月</span><span class="boot-bar"></span></div>
-
-  <div id="intro">
-    <canvas id="fx-canvas"></canvas>
-    <img id="kratib" src="assets/kratib.webp" alt="Gatip" draggable="false" fetchpriority="high">
-    <div id="intro-flash"></div>
-    <div class="bar bar-top"></div>
-    <div class="bar bar-bottom"></div>
-    <div id="intro-title">
-      <div id="intro-logo"></div>
-      <div id="intro-tagline"></div>
-      <!-- ★ 2026-09-13: สายงาน + คู่ภาษา เห็นตั้งแต่วินาทีแรก (ครบ 3 ภาษา ผ่าน content.js) -->
-      <div id="intro-role"></div>
-      <div id="intro-pair"></div>
-      <div id="intro-actions">
-        <!-- ปุ่มหลัก = สำรวจพอร์ตแบบเกม (user gesture แรก → เสียงเล่นได้) -->
-        <button id="press-start" type="button" class="btn-primary"><span class="btn-main"></span><span class="btn-sub"></span></button>
-        <!-- ปุ่มรอง = Resume Mode ทันที ไม่ต้องเล่นเกม -->
-        <button id="title-resume" type="button" class="btn-secondary"><span class="btn-main"></span><span class="btn-sub"></span></button>
-      </div>
-      <!-- ปุ่มภาษา 3 วง TH / EN / JP + ชื่อกำกับ (เติมโดย title.js) -->
-      <div id="lang-pick" role="group"></div>
-    </div>
-    <button id="intro-skip" class="hidden"></button>
+  <!-- ฉากเกาะลอยฟ้า (ตกแต่ง + คลิกได้ · ทุกอย่างเปิดได้จากปุ่ม HTML ด้วย) -->
+  <div id="stage" aria-hidden="true">
+    <img id="poster" alt="" draggable="false">
+    <canvas id="scene"></canvas>
+    <canvas id="fx"></canvas>
   </div>
 
-  <!-- Panel เนื้อหาตอน interact กับวัตถุ (ข้อความเติมโดย JS จาก content.js)
-       โครง: หัว (คลื่นคราม+ชื่อ+ปุ่มปิด) คงที่ / เนื้อหา scroll ข้างใน — บน-ล่างไม่แหว่ง -->
-  <div id="panel" class="hidden">
+  <!-- แถบบน -->
+  <header id="hud">
+    <button id="home-btn" type="button"><strong id="brand-name"></strong><small id="brand-tag"></small></button>
+    <div id="progress" role="status"></div>
+    <span class="grow"></span>
+    <button id="menu-btn" type="button" aria-haspopup="dialog" aria-expanded="false"><span aria-hidden="true"></span><span id="menu-text"></span></button>
+    <div id="lang-seg" role="group"></div>
+    <button id="mute-btn" type="button"></button>
+    <button id="resume-btn" type="button"></button>
+  </header>
+
+  <!-- หน้าแรก: ข้อความทั้งหมดเติมโดย hero.js จาก content.js -->
+  <main id="hero">
+    <div id="hero-card">
+      <h1 id="intro-logo"></h1>
+      <p id="intro-tagline"></p>
+      <p id="intro-role"></p>
+      <p id="intro-pair"></p>
+      <div id="intro-actions">
+        <button id="press-start" type="button" class="btn-primary"><span class="btn-main"></span><span class="btn-sub"></span></button>
+        <button id="title-resume" type="button" class="btn-secondary"><span class="btn-main"></span><span class="btn-sub"></span></button>
+      </div>
+      <div id="lang-pick" role="group"></div>
+    </div>
+  </main>
+
+  <!-- ชื่อกลางเมฆ ระหว่างรอฉาก · ลูกโป่งคำพูดของกระติ๊บ (ลอยตามตัวในฉาก) -->
+  <div id="cloud-title" aria-hidden="true"><b>NIPITH</b><b>WONGSIRIKUL</b><i></i></div>
+  <p id="bubble" role="status"></p>
+
+  <!-- ป้ายชื่อเกาะ/วัตถุ (labels.js) · แถบล่างตอนโฟกัสเกาะ -->
+  <nav id="labels"></nav>
+  <!-- แถบนำทางถาวร: กดข้ามไปเกาะไหนก็ได้ในคลิกเดียว (ใช้ได้แม้การ์ดเปิดอยู่) · แถวบน = ของบนเกาะนี้ -->
+  <nav id="dock" class="hidden">
+    <div id="dock-list" role="group"></div>
+    <div id="dock-bar">
+      <button id="spin-l" class="spin" type="button"></button>
+      <div id="dock-tabs"></div>
+      <button id="spin-r" class="spin" type="button"></button>
+    </div>
+  </nav>
+
+  <!-- การ์ดข้อมูล (panels.js): หัวคงที่ / เนื้อหา scroll ข้างใน -->
+  <div id="panel" class="hidden" role="dialog" aria-modal="true" aria-labelledby="panel-title">
     <div id="panel-box">
+      <div id="panel-roof" aria-hidden="true"><i></i><i></i></div>
       <div id="panel-head">
-        <h2 id="panel-title"></h2>
+        <div><p id="panel-kicker"></p><h2 id="panel-title"></h2></div>
         <button id="panel-close" type="button">✕</button>
-        <!-- แถบเลือกบท (โซนที่มีหลายหมวด เช่น คอนเทนต์ & คอมมูนิตี้) -->
         <div id="panel-tabs" class="hidden"></div>
       </div>
       <div id="panel-scroll">
         <div id="panel-body"></div>
+      </div>
+      <!-- แผงปุ่ม: เปลี่ยนหน้า (รูปทรงเปลี่ยนตามเกาะ) -->
+      <div id="panel-deck">
+        <button id="page-prev" class="deck-btn" type="button">‹</button>
+        <div id="page-list" role="group"></div>
+        <button id="page-next" class="deck-btn" type="button"><span id="page-next-t"></span> <b aria-hidden="true">›</b></button>
       </div>
     </div>
   </div>
@@ -99,23 +121,6 @@
   <div id="resume-mode" class="hidden" role="dialog" aria-modal="true" aria-labelledby="resume-name">
     <button id="resume-close" type="button">✕</button>
     <div id="resume-box"></div>
-  </div>
-
-  <!-- ตัวควบคุมจอสัมผัส: จอยสติ๊กลอยตามจุดแตะ (ครึ่งซ้าย) + ปุ่ม interact (ขวาล่าง) -->
-  <div id="joystick" class="hidden" aria-hidden="true"><div id="joystick-knob"></div></div>
-  <button id="interact-btn" type="button" class="hidden" aria-label="interact">✦</button>
-
-  <!-- screen transition: ม่านมืด fade ตอนสลับฉาก (เช่น กด 🏠 กลับหน้า Title) -->
-  <div id="screen-fade" aria-hidden="true"></div>
-
-  <!-- HUD มุมขวาบน: เสียง / ภาษา / Resume Mode / กลับหน้าหลัก -->
-  <div id="hud">
-    <button id="mute-btn" type="button" aria-label="toggle sound">🔊</button>
-    <button id="lang-btn" type="button" aria-label="change language">🌐</button>
-    <button id="resume-btn" type="button"></button>
-    <!-- ★ เมนูทางลัด: เปิดหมวดไหนก็ได้โดยไม่ต้องเดิน (โชว์หลังเข้าห้อง) -->
-    <button id="menu-btn" type="button" class="hidden" aria-haspopup="dialog">☰</button>
-    <button id="home-btn" type="button" class="hidden" aria-label="back to title">🏠</button>
   </div>
 
   <!-- เมนูทางลัด (เติมรายการโดย main.js จาก OBJECTS + zones) -->
@@ -128,13 +133,8 @@
     </div>
   </div>
 
-  <!-- ★ 2026-07-20: ตัวนับความคืบหน้า "สำรวจแล้ว x/13 โซน" — โผล่หลังเข้าห้องแล้ว
-       ทำให้คนอยากเปิดดูให้ครบ (ข้อได้เปรียบเดียวที่เว็บเกมมีเหนือ PDF) -->
-  <div id="progress" class="hidden" aria-live="polite"></div>
-
-  <!-- ★ ป้ายบอกวิธีเล่น — เด้ง 6 วิแรกหลังเข้าห้องแล้วจางหายเอง
-       ก่อนหน้านี้ทั้งเว็บไม่มีคำใบ้การควบคุมเลย HR ที่ไม่เล่นเกมจะติดอยู่ในห้อง -->
-  <div id="hint" class="hidden" role="status"></div>
+  <!-- คำใบ้วิธีใช้ — โผล่หลังกด Explore แล้วหายเอง -->
+  <div id="hint" class="gone" role="status"></div>
 
   <!-- ★ การ์ดปิดท้ายตอนสำรวจครบทุกโซน — เปลี่ยนคนดูให้เป็นคนทัก -->
   <div id="cta" class="hidden" role="dialog" aria-modal="false">

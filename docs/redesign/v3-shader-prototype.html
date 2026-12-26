@@ -1,0 +1,496 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>v3 Sky Islands — shader prototype</title>
+<style>
+  /* ต้นแบบพิสูจน์แนวคิด: ฉากทั้งฉากคือ fragment shader ตัวเดียว (raymarching SDF) — ไม่มีโมเดล/mesh
+     เปิดผ่าน python tools/serve.py → http://localhost:8123/docs/redesign/v3-shader-prototype.html
+     (เปิดแบบ file:// ได้ แต่ภาพกระติ๊บจะไม่ขึ้น เพราะ WebGL ห้ามโหลด texture ข้าม origin) */
+  html,body{margin:0;height:100%;overflow:hidden;background:#FFF4D6;font-family:Inter,system-ui,sans-serif}
+  canvas{position:fixed;inset:0;width:100%;height:100%;display:block;cursor:grab;touch-action:none}
+  canvas:active{cursor:grabbing}
+  .lbl{position:fixed;transform:translate(-50%,-100%);font:800 14px 'M PLUS Rounded 1c',system-ui,sans-serif;background:#FFFDF8;color:#241C3A;
+    border:0;border-radius:999px;padding:7px 14px 7px 10px;box-shadow:0 2px 6px rgba(60,40,110,.14);white-space:nowrap;display:flex;gap:8px;align-items:center;cursor:pointer}
+  .lbl i{width:12px;height:12px;border-radius:50%}
+  .lbl::after{content:'';position:absolute;left:50%;bottom:-6px;margin-left:-6px;border:6px solid transparent;border-top-color:#FFFDF8;border-bottom:0}
+  .lbl:focus-visible{outline:3px solid #6A48F0;outline-offset:2px}
+  #hud{position:fixed;left:12px;top:12px;background:rgba(36,28,58,.78);color:#fff;font:12px/1.5 ui-monospace,Consolas,monospace;padding:8px 10px;border-radius:10px}
+  #hud button{font:inherit;margin:4px 4px 0 0;border:0;border-radius:6px;padding:2px 8px;cursor:pointer}
+  #hud button[aria-pressed=true]{background:#FFC94D}
+  #back{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);border:0;border-radius:999px;padding:10px 18px;font:600 14px Inter,system-ui;
+    background:rgba(36,28,58,.8);color:#fff;cursor:pointer;display:none}
+  #err{position:fixed;inset:0;display:none;place-items:center;background:#FFF4D6;color:#241C3A;font:15px/1.6 system-ui;padding:24px;white-space:pre-wrap}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="hud"><span id="stat">…</span><br>
+  <button data-q="0">low</button><button data-q="1" aria-pressed="true">high</button>
+</div>
+<button id="back">← All islands</button>
+<div id="err"></div>
+
+<script id="fs" type="x-shader/x-fragment">#version 300 es
+precision highp float;
+// ── uniforms (ชื่อ iTime/iResolution ตามแบบ Shadertoy เพื่อ copy ไปลองใน shadertoy ได้) ──
+uniform vec3  iResolution;
+uniform float iTime;
+uniform vec3  uRo;          // ตำแหน่งกล้อง (JS คำนวณ — ใช้สูตรเดียวกับ project() ใน JS)
+uniform vec3  uTa;          // จุดที่กล้องมอง
+uniform float uFl;          // focal length
+uniform int   uSteps;       // จำนวนก้าว raymarch (ตามระดับคุณภาพ)
+uniform int   uShadow;      // 0 = ปิดเงา
+uniform int   uPick;        // 1 = โหมดหยิบวัตถุ: คืนเลขเกาะแทนสี
+uniform vec2  uPickXY;
+uniform sampler2D uMascot;  // assets/kratib.webp
+uniform float uHasMascot;
+out vec4 fragColor;
+
+// ── ข้อมูลเกาะ (ต้องตรงกับ ISLANDS ใน JS) ──
+const vec3  IC[5] = vec3[5](vec3(-6.,0.,2.), vec3(-4.5,1.2,-5.), vec3(6.,.6,-2.5), vec3(4.5,-.4,4.), vec3(-.5,-.8,7.));
+const float IR[5] = float[5](4.2, 2.6, 3.6, 3.0, 2.4);
+const vec3  TINT[5] = vec3[5](vec3(.357,.784,.961), vec3(1.,.624,.42), vec3(.365,.839,.659), vec3(1.,.494,.714), vec3(1.,.788,.302));
+const vec3  CAB[4]  = vec3[4](vec3(.302,.89,1.), vec3(1.,.42,.839), vec3(.627,.42,1.), vec3(1.,.824,.302));
+const vec3  MOON = vec3(5.,-2.5,-21.);
+const vec3  SUN  = normalize(vec3(-.55,.78,.35));
+const vec3  RIM  = normalize(vec3(.65,.25,-.7));
+
+vec3 lin(vec3 c){ return pow(c, vec3(2.2)); }
+
+// ── noise ──
+float hash3(vec3 p){ p = fract(p*.3183099+.1); p *= 17.; return fract(p.x*p.y*p.z*(p.x+p.y+p.z)); }
+float noise(vec3 x){
+  vec3 i = floor(x), f = fract(x); f = f*f*(3.-2.*f);
+  return mix(mix(mix(hash3(i+vec3(0,0,0)),hash3(i+vec3(1,0,0)),f.x), mix(hash3(i+vec3(0,1,0)),hash3(i+vec3(1,1,0)),f.x),f.y),
+             mix(mix(hash3(i+vec3(0,0,1)),hash3(i+vec3(1,0,1)),f.x), mix(hash3(i+vec3(0,1,1)),hash3(i+vec3(1,1,1)),f.x),f.y), f.z);
+}
+float hash2(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7)))*43758.5453); }
+float noise2(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f);
+  return mix(mix(hash2(i),hash2(i+vec2(1,0)),f.x), mix(hash2(i+vec2(0,1)),hash2(i+vec2(1,1)),f.x), f.y); }
+float fbm2(vec2 p){ float s=0., a=.5; for(int i=0;i<5;i++){ s+=a*noise2(p); p=p*2.03+vec2(1.7,9.2); a*=.5; } return s; }
+
+// ── SDF primitives (Inigo Quilez) ──
+float sdSphere(vec3 p, float r){ return length(p)-r; }
+float sdRoundBox(vec3 p, vec3 b, float r){ vec3 q = abs(p)-b+r; return length(max(q,0.))+min(max(q.x,max(q.y,q.z)),0.)-r; }
+float sdCyl(vec3 p, float r, float h, float rr){ vec2 d = vec2(length(p.xz)-r+rr, abs(p.y)-h+rr); return min(max(d.x,d.y),0.)+length(max(d,0.))-rr; }
+float sdRoundCone(vec3 p, float r1, float r2, float h){
+  float b=(r1-r2)/h, a=sqrt(1.-b*b); vec2 q=vec2(length(p.xz),p.y); float k=dot(q,vec2(-b,a));
+  if(k<0.) return length(q)-r1; if(k>a*h) return length(q-vec2(0.,h))-r2; return dot(q,vec2(a,b))-r1; }
+float sdTriPrism(vec3 p, vec2 h){ vec3 q=abs(p); return max(q.z-h.y, max(q.x*.866025+p.y*.5,-p.y)-h.x*.5); }
+float smin(float a, float b, float k){ float h=clamp(.5+.5*(b-a)/k,0.,1.); return mix(b,a,h)-k*h*(1.-h); }
+vec2  opU(vec2 a, vec2 b){ return a.x<b.x ? a : b; }
+
+// ── เกาะ: แผ่นหญ้าด้านบน + กรวยดินด้านล่าง หลอมกันด้วย smooth min ──
+float islandBody(vec3 p, float R){
+  float top = sdCyl(p-vec3(0.,-.3,0.), R, .3, .24);
+  float und = sdRoundCone(p-vec3(0.,-1.4*R,0.), .1*R, .8*R, 1.1*R);
+  und = max(und, p.y+.35);                       // ตัดโดมของกรวยไม่ให้โผล่ทะลุหญ้า
+  float lumps = (noise(p*1.1)*.5 + noise(p*2.7)*.18 - .3) * (1.-smoothstep(-1.2,-.2,p.y));
+  return smin(top, und+lumps, .4);
+}
+
+// id: 10+k พื้นเกาะ · 20+k สีประจำเกาะ · 30+i ตู้เกม · 40+i จอตู้ · 45 โคม · 46 หน้าต่าง · 47 จอมืด · 48 แดง
+//     50 ขาว · 51 ไม้ · 52 ใบไม้ · 53 ดวงจันทร์ · 54 เมฆ
+vec2 props(vec3 q, int k){
+  vec2 r = vec2(1e5, 0.);
+  if(k==0){                       // Arcade — ตู้ 4 ตู้ใต้ผ้าใบลายทาง
+    for(int i=0;i<4;i++){
+      vec3 c = q-vec3(-1.8+1.2*float(i), .74, -.6);
+      r = opU(r, vec2(sdRoundBox(c, vec3(.42,.74,.34), .13), 30.+float(i)));
+      r = opU(r, vec2(sdRoundBox(c-vec3(0.,.22,.33), vec3(.3,.22,.05), .05), 40.+float(i)));
+      r = opU(r, vec2(sdRoundBox(c-vec3(0.,-.17,.4), vec3(.34,.05,.12), .03), 50.));
+    }
+    r = opU(r, vec2(sdRoundBox(q-vec3(0.,2.05,-1.3), vec3(2.75,.07,.45), .06), 20.));
+    vec3 pq = q-vec3(0.,1.05,-1.55); pq.x = abs(pq.x)-2.6;
+    r = opU(r, vec2(sdCyl(pq, .07, 1.05, .03), 51.));
+  } else if(k==1){                // Festival — ร้านยาไต + โคม 2 ใบ
+    r = opU(r, vec2(sdRoundBox(q-vec3(0.,.5,0.), vec3(1.,.5,.62), .12), 50.));
+    r = opU(r, vec2(sdRoundBox(q-vec3(0.,1.5,.05), vec3(1.3,.08,.85), .06), 21.));
+    vec3 pp = q-vec3(0.,1.,.0); pp.xz = abs(pp.xz)-vec2(1.12,.7);
+    r = opU(r, vec2(sdCyl(pp, .06, .5, .02), 51.));
+    vec3 lq = q-vec3(0.,1.1,.85); lq.x = abs(lq.x)-1.3;
+    r = opU(r, vec2(sdSphere(lq*vec3(1.,.8,1.), .17), 45.));
+  } else if(k==2){                // Library — หอสมุดโดม + ต้นไม้
+    vec3 b = q-vec3(.4,.78,-.4);
+    r = opU(r, vec2(sdRoundBox(b, vec3(1.35,.78,1.05), .12), 50.));
+    r = opU(r, vec2(max(sdSphere(b-vec3(0.,.75,0.), 1.2), -(b.y-.75)), 22.));
+    vec3 w = b-vec3(0.,0.,1.04); w.x = abs(w.x+.0); w.x -= .6*clamp(floor(w.x/.6+.5),0.,1.);
+    r = opU(r, vec2(sdRoundBox(w, vec3(.17,.3,.04), .12), 46.));
+    vec3 t = q-vec3(-2.,0.,.9);
+    r = opU(r, vec2(sdCyl(t-vec3(0.,.6,0.), .15, .62, .05), 51.));
+    float f = smin(sdSphere(t-vec3(0.,1.7,0.), .85), sdSphere(t-vec3(.45,1.3,.35), .55), .3);
+    f = smin(f, sdSphere(t-vec3(-.35,2.25,-.2), .48), .3);
+    r = opU(r, vec2(f, 52.));
+  } else if(k==3){                // Studio — บ้านหลังคาชมพู + จานดาวเทียม
+    vec3 h = q-vec3(-.25,.62,-.2);
+    r = opU(r, vec2(sdRoundBox(h, vec3(1.,.62,.85), .12), 50.));
+    r = opU(r, vec2(sdTriPrism(h-vec3(0.,1.05,0.), vec2(1.25,.95))-.04, 23.));
+    r = opU(r, vec2(sdRoundBox(h-vec3(-.2,.05,.84), vec3(.42,.28,.04), .06), 47.));
+    vec3 d = q-vec3(1.45,1.35,.25); vec3 dn = normalize(vec3(-.4,.75,.55));
+    r = opU(r, vec2(max(abs(length(d)-.48)-.035, dot(d,dn)+.22), 50.));
+    r = opU(r, vec2(sdCyl(q-vec3(1.45,.55,.25), .05, .55, .02), 51.));
+  } else {                        // Home — ตู้ไปรษณีย์ + ม้านั่ง (กระติ๊บเป็นภาพ billboard แยก)
+    r = opU(r, vec2(sdCyl(q-vec3(-1.1,.4,.1), .06, .4, .02), 51.));
+    r = opU(r, vec2(sdRoundBox(q-vec3(-1.1,.92,.1), vec3(.3,.22,.25), .13), 24.));
+    r = opU(r, vec2(sdRoundBox(q-vec3(-.78,1.05,.1), vec3(.03,.16,.03), .02), 48.));
+    r = opU(r, vec2(sdRoundBox(q-vec3(1.15,.38,.0), vec3(.6,.05,.22), .03), 51.));
+    vec3 lg = q-vec3(1.15,.18,.0); lg.x = abs(lg.x)-.48;
+    r = opU(r, vec2(sdRoundBox(lg, vec3(.04,.18,.16), .02), 51.));
+  }
+  return r;
+}
+
+float cloudPuff(vec3 p){
+  float d = sdSphere(p, 1.2);
+  d = smin(d, sdSphere(p-vec3(1.3,-.2,.2), .9), .5);
+  d = smin(d, sdSphere(p-vec3(-1.2,-.3,-.1), .85), .5);
+  d = smin(d, sdSphere(p-vec3(.3,.5,.5), .8), .5);
+  return max(d, -(p.y+.55));          // ท้องเมฆแบน
+}
+
+vec2 map(vec3 p){
+  vec2 res = vec2(1e5, -1.);
+  for(int k=0;k<5;k++){
+    vec3 q = p-IC[k]; float R = IR[k];
+    float bound = length(q-vec3(0.,-.35*R,0.)) - 1.5*R;   // ข้ามรายละเอียดถ้ายังไกล = เร็วขึ้นมาก
+    if(bound > .6){ res.x = min(res.x, bound); continue; }
+    res = opU(res, vec2(islandBody(q,R), 10.+float(k)));
+    res = opU(res, props(q,k));
+  }
+  res = opU(res, vec2(sdSphere(p-MOON, 3.2), 53.));
+  float t = iTime*.15;
+  res = opU(res, vec2(cloudPuff(p-vec3(-13.+sin(t)*.6,-2.5,8.)), 54.));
+  res = opU(res, vec2(cloudPuff(p-vec3(13.,-1.,1.+cos(t)*.6)), 54.));
+  res = opU(res, vec2(cloudPuff(p-vec3(-1.,3.5,-10.+sin(t*.7)*.5)), 54.));
+  return res;
+}
+
+vec2 march(vec3 ro, vec3 rd){
+  float t = .5, id = -1.;
+  for(int i=0;i<200;i++){
+    if(i>=uSteps) break;
+    vec2 h = map(ro+rd*t);
+    if(abs(h.x) < .0012*t){ id = h.y; break; }
+    t += h.x*.8;
+    if(t > 90.) break;
+  }
+  return vec2(t, id);
+}
+
+vec3 calcNormal(vec3 p){
+  const vec2 e = vec2(1.,-1.)*.002;
+  return normalize(e.xyy*map(p+e.xyy).x + e.yyx*map(p+e.yyx).x + e.yxy*map(p+e.yxy).x + e.xxx*map(p+e.xxx).x);
+}
+float softShadow(vec3 ro, vec3 rd){
+  float res = 1., t = .04;
+  for(int i=0;i<40;i++){
+    float h = map(ro+rd*t).x;
+    res = min(res, 10.*h/t);
+    t += clamp(h, .05, .8);
+    if(res < .003 || t > 22.) break;
+  }
+  res = clamp(res,0.,1.); return res*res*(3.-2.*res);
+}
+float calcAO(vec3 p, vec3 n){
+  float occ = 0., sca = 1.;
+  for(int i=0;i<5;i++){ float h = .03+.14*float(i); occ += (h-map(p+h*n).x)*sca; sca *= .8; }
+  return clamp(1.-1.6*occ, 0., 1.);
+}
+
+// ── ฟ้า + ทะเลเมฆด้านล่าง ──
+vec3 sky(vec3 ro, vec3 rd){
+  float y = rd.y;
+  vec3 top = lin(vec3(.624,.827,1.)), mid = lin(vec3(1.,.89,.945)), low = lin(vec3(1.,.957,.84));
+  vec3 c = mix(mid, top, smoothstep(.05,.6,y));
+  c = mix(c, low, smoothstep(.12,-.25,y) );
+  float s = max(dot(rd,SUN),0.);
+  c += lin(vec3(1.,.93,.78))*(pow(s,6.)*.35 + pow(s,90.)*.9);
+  if(y < -.02){                                     // ทะเลเมฆที่ระดับ y = -12 · ช่องว่างระหว่างเมฆ = ฟ้าสีฟ้าใต้เมฆ
+    float t = (-12.-ro.y)/y;
+    vec2 xz = (ro+rd*t).xz*.05 + vec2(iTime*.012, 0.);
+    float n = fbm2(xz);
+    vec3 below = mix(lin(vec3(.55,.78,1.)), lin(vec3(.75,.86,1.)), smoothstep(-.9,-.1,y));
+    float cl = smoothstep(.42,.62,n);
+    vec3 cc = mix(lin(vec3(1.,.82,.9)), vec3(1.), smoothstep(.5,.8,n));
+    c = mix(below, cc, cl);
+    c = mix(c, mix(mid,low,.5), smoothstep(-.12,-.02,y));   // ละลายเข้าขอบฟ้า
+  } else {                                          // ริ้วเมฆบาง ๆ ด้านบน
+    vec2 uv = rd.xz/(y+.25)*1.4 + vec2(iTime*.01,0.);
+    c = mix(c, vec3(1.), smoothstep(.55,.85,fbm2(uv))*.35*smoothstep(0.,.3,y));
+  }
+  return c;
+}
+
+vec3 mascotRay(vec3 ro, vec3 rd, float tHit, out float hitT){
+  hitT = 1e5;
+  vec3 C = IC[4] + vec3(.2,0.,.55);
+  vec3 nb = normalize(vec3(ro.x-C.x, 0., ro.z-C.z));
+  vec3 rt = vec3(nb.z, 0., -nb.x);
+  float den = dot(rd, nb); if(abs(den) < 1e-4) return vec3(-1.);
+  float t = dot(C-ro, nb)/den; if(t < 0. || t > tHit) return vec3(-1.);
+  vec3 l = ro+rd*t-C;
+  float H = 2.1;
+  vec2 uv = vec2(dot(l,rt)/H+.5, l.y/H + (sin(iTime*2.2)*.012));
+  if(uv.x<0.||uv.x>1.||uv.y<0.||uv.y>1.) return vec3(-1.);
+  vec4 tx = texture(uMascot, uv);
+  if(tx.a < .5) return vec3(-1.);
+  hitT = t;
+  return lin(tx.rgb);
+}
+
+vec3 albedoOf(float id, vec3 p, vec3 n, out vec3 emi){
+  emi = vec3(0.);
+  if(id < 20.){
+    int k = int(id-10.); float ly = p.y-IC[k].y; float R = IR[k];
+    float grass = smoothstep(-.4,-.08,ly)*smoothstep(.35,.75,n.y);
+    vec3 g = mix(lin(vec3(.714,.941,.624)), TINT[k], .18);
+    g *= .92+.16*noise(p*3.);
+    float tt = clamp(-ly/(1.5*R), 0., 1.);
+    vec3 dirt = mix(lin(vec3(.969,.851,.722)), lin(vec3(.914,.722,.788)), smoothstep(0.,.45,tt));
+    dirt = mix(dirt, lin(vec3(.725,.651,.902)), smoothstep(.4,1.,tt));
+    dirt *= .9+.2*noise(p*vec3(2.,6.,2.));
+    vec3 a = mix(dirt, g, grass);
+    if(k==4){ vec3 C = IC[4]+vec3(.2,0.,.55); a *= mix(.55,1.,smoothstep(.15,.6,length((p.xz-C.xz)*vec2(1.,1.8)))); }
+    return a;
+  }
+  if(id < 30.){
+    int k = int(id-20.); vec3 t = lin(TINT[k]);
+    if(k<=1) return mix(vec3(.95), t, step(0., sin((p.x-IC[k].x)*5.5)));
+    return t;
+  }
+  if(id < 40.) return lin(CAB[int(id-30.)]);
+  if(id < 45.){ vec3 c = lin(CAB[int(id-40.)]); emi = c*1.6; return c*.4; }
+  if(id < 46.){ emi = lin(vec3(1.,.36,.3))*2.2; return lin(vec3(1.,.37,.43)); }
+  if(id < 47.){ emi = lin(vec3(1.,.85,.54))*1.5; return lin(vec3(1.,.85,.54)); }
+  if(id < 48.){ emi = lin(vec3(.4,.6,1.))*.25; return lin(vec3(.17,.1,.25)); }
+  if(id < 49.) return lin(vec3(1.,.37,.43));
+  if(id < 51.) return lin(vec3(1.,.99,.97));
+  if(id < 52.) return lin(vec3(.79,.58,.37));
+  if(id < 53.) return lin(vec3(.365,.839,.659))*(.85+.3*noise(p*4.));
+  if(id < 54.){ float cr = smoothstep(.55,.7,noise((p-MOON)*1.4)); emi = lin(vec3(.95,.92,1.))*.35;
+                return lin(mix(vec3(.96,.93,1.), vec3(.85,.8,.96), cr)); }
+  return vec3(1.);
+}
+
+vec3 shade(vec3 ro, vec3 rd, vec2 h){
+  vec3 bg = sky(ro, rd);
+  if(h.y < 0.) return bg;
+  vec3 p = ro+rd*h.x, n = calcNormal(p);
+  vec3 emi; vec3 alb = albedoOf(h.y, p, n, emi);
+  float dif = clamp((dot(n,SUN)+.15)/1.15, 0., 1.);
+  float sha = (uShadow==1 && dif>.001) ? softShadow(p+n*.02, SUN) : 1.;
+  float ao  = calcAO(p, n);
+  vec3 amb = mix(lin(vec3(1.,.85,.76)), lin(vec3(.80,.91,1.)), n.y*.5+.5);
+  float fre = pow(1.-clamp(dot(n,-rd),0.,1.), 3.);
+  vec3 rim = lin(vec3(1.,.70,.85))*fre*clamp(dot(n,RIM)*.5+.5,0.,1.)*.9;
+  float spe = pow(clamp(dot(reflect(rd,n),SUN),0.,1.), 24.)*.25*sha;
+  vec3 col = alb*(amb*ao*.6 + vec3(1.,.93,.8)*1.45*dif*sha) + rim*ao + spe + emi;
+  if(h.y > 53.5) col = mix(col, vec3(1.), .25);              // เมฆ: นุ่ม ไม่มีเงาเข้ม
+  float fog = 1.-exp(-.00012*h.x*h.x);
+  return mix(col, bg, fog);
+}
+
+vec3 aces(vec3 x){ return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14), 0., 1.); }
+
+void mainImage(out vec4 o, vec2 fc){
+  vec3 ro = uRo, ta = uTa;
+  vec3 ww = normalize(ta-ro), uu = normalize(cross(ww, vec3(0.,1.,0.))), vv = cross(uu, ww);
+  vec2 sp = (2.*fc-iResolution.xy)/iResolution.y;
+  vec3 rd = normalize(sp.x*uu + sp.y*vv + uFl*ww);
+
+  vec2 h = march(ro, rd);
+  float mt; vec3 m = uHasMascot > .5 ? mascotRay(ro, rd, h.y<0. ? 1e5 : h.x, mt) : vec3(-1.);
+
+  if(uPick==1){                                  // โหมดหยิบ: R = เลขเกาะ+1 (0 = ไม่โดน)
+    float k = 0.;
+    if(m.x >= 0.) k = 5.;
+    else if(h.y >= 0. && h.y < 52.5){   // ไม่นับดวงจันทร์ (53) กับเมฆ (54)
+      vec3 p = ro+rd*h.x; float best = 1e5;
+      for(int i=0;i<5;i++){ float d = length(p-IC[i])-IR[i]; if(d<best){ best=d; k=float(i+1);} }
+    }
+    o = vec4(k/255., 0., 0., 1.); return;
+  }
+
+  vec3 col = shade(ro, rd, h);
+  if(m.x >= 0.){
+    vec3 C = IC[4]+vec3(.2,1.,.55);
+    float sh = uShadow==1 ? mix(.7,1.,softShadow(C, SUN)) : 1.;
+    col = m*(lin(vec3(1.,.95,.9))*1.05*sh) + lin(vec3(1.,.7,.85))*.04;
+  }
+  // ประกายฝุ่นทองลอย (screen-space, ถูกมาก)
+  vec2 g = fc/iResolution.y*22. + vec2(0., iTime*.25);
+  vec2 gi = floor(g), gf = fract(g)-.5;
+  float r = hash2(gi);
+  if(r > .93){ vec2 off = vec2(hash2(gi+3.1), hash2(gi+7.7))-.5; float tw = .5+.5*sin(iTime*2.+r*40.);
+    col += lin(vec3(1.,.95,.7))*smoothstep(.06,.0,length(gf-off*.6))*tw*.6; }
+
+  col = mix(vec3(dot(col,vec3(.2126,.7152,.0722))), col, 1.18);   // เพิ่มความสด
+  col = aces(col*.95);
+  col = pow(col, vec3(1./2.2));
+  vec2 q = fc/iResolution.xy;
+  col *= .92+.08*pow(16.*q.x*q.y*(1.-q.x)*(1.-q.y), .15);
+  o = vec4(col, 1.);
+}
+
+void main(){
+  vec2 fc = uPick==1 ? uPickXY : gl_FragCoord.xy;
+  mainImage(fragColor, fc);
+}
+</script>
+
+<script>
+(() => {
+  // ── ข้อมูลฝั่ง JS (ต้องตรงกับ IC/IR ใน shader) ──
+  const ISLANDS = [
+    { name: 'Arcade Isle · Game localization', c: [-6, 0, 2],    r: 4.2, color: '#5BC8F5', top: 2.6 },
+    { name: 'Festival Isle · Events',          c: [-4.5, 1.2, -5], r: 2.6, color: '#FF9F6B', top: 2.0 },
+    { name: 'Library Isle · Languages',        c: [6, .6, -2.5], r: 3.6, color: '#5DD6A8', top: 2.9 },
+    { name: 'Studio Isle · Content',           c: [4.5, -.4, 4],  r: 3.0, color: '#FF7EB6', top: 2.7 },
+    { name: 'Home · Contact',                  c: [-.5, -.8, 7],  r: 2.4, color: '#FFC94D', top: 2.6 },
+  ];
+  const QUALITY = [
+    { steps: 90,  shadow: 0, maxScale: .6 },   // low
+    { steps: 150, shadow: 1, maxScale: 1.0 },  // high
+  ];
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  const cv = document.getElementById('c');
+  const gl = cv.getContext('webgl2', { antialias: false, alpha: false, powerPreference: 'high-performance' });
+  const err = (m) => { const e = document.getElementById('err'); e.textContent = m; e.style.display = 'grid'; };
+  if (!gl) { err('WebGL2 not available → the real site shows the static fallback image here.'); return; }
+
+  const vsSrc = `#version 300 es
+  void main(){ vec2 p = vec2((gl_VertexID<<1)&2, gl_VertexID&2); gl_Position = vec4(p*2.-1., 0., 1.); }`;
+  const sh = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; };
+  const prog = gl.createProgram();
+  try {
+    gl.attachShader(prog, sh(gl.VERTEX_SHADER, vsSrc));
+    gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, document.getElementById('fs').textContent.trim()));
+    gl.linkProgram(prog);
+    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
+  } catch (e) { err('Shader error:\n' + e.message); console.error(e); return; }
+  gl.useProgram(prog);
+  gl.bindVertexArray(gl.createVertexArray());
+  const U = {}; for (const n of ['iResolution','iTime','uRo','uTa','uFl','uSteps','uShadow','uPick','uPickXY','uMascot','uHasMascot'])
+    U[n] = gl.getUniformLocation(prog, n);
+
+  // ── texture กระติ๊บ ──
+  const tex = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, tex);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([0,0,0,0]));
+  let hasMascot = 0;
+  const img = new Image();
+  img.onload = () => { gl.bindTexture(gl.TEXTURE_2D, tex); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img); gl.generateMipmap(gl.TEXTURE_2D);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); hasMascot = 1; };
+  img.src = '../../assets/kratib.webp';
+  gl.uniform1i(U.uMascot, 0);
+
+  // ── กล้อง: มุมรวม / โฟกัสเกาะ (tween) + ลากหมุนได้ ±25° ──
+  const HOME = { ta: [0, -.6, 1.5], dist: 31, pitch: .56 };
+  const cam = { ta: [...HOME.ta], dist: HOME.dist, pitch: HOME.pitch, yaw: 0, drag: 0 };
+  let tween = null;
+  const focus = (i) => {
+    const to = i < 0 ? HOME : { ta: [ISLANDS[i].c[0], ISLANDS[i].c[1] + .6, ISLANDS[i].c[2]], dist: 9 + ISLANDS[i].r * 2.2, pitch: .5 };
+    tween = { from: { ta: [...cam.ta], dist: cam.dist, pitch: cam.pitch }, to, t0: performance.now(), dur: reduce ? 1 : 900 };
+    document.getElementById('back').style.display = i < 0 ? 'none' : 'block';
+  };
+  const ease = (t) => t < .5 ? 4*t*t*t : 1 - Math.pow(-2*t + 2, 3) / 2;
+  const FL = 3.4;
+  function eye() {
+    const y = cam.yaw + cam.drag;
+    return [cam.ta[0] + cam.dist*Math.sin(y)*Math.cos(cam.pitch), cam.ta[1] + cam.dist*Math.sin(cam.pitch), cam.ta[2] + cam.dist*Math.cos(y)*Math.cos(cam.pitch)];
+  }
+  // project = สูตรเดียวกับ shader (ww/uu/vv) → พิกัดจอ CSS
+  function project(P, ro) {
+    const sub = (a,b)=>[a[0]-b[0],a[1]-b[1],a[2]-b[2]], dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
+    const nrm = (a)=>{const l=Math.hypot(...a);return [a[0]/l,a[1]/l,a[2]/l];};
+    const ww = nrm(sub(cam.ta, ro)), uu = nrm([-ww[2], 0, ww[0]]);
+    const vv = [uu[1]*ww[2]-uu[2]*ww[1], uu[2]*ww[0]-uu[0]*ww[2], uu[0]*ww[1]-uu[1]*ww[0]];
+    const d = sub(P, ro), z = dot(d, ww); if (z <= 0) return null;
+    const W = innerWidth, H = innerHeight;
+    return [(dot(d,uu)/z*FL*H + W)/2, H - (dot(d,vv)/z*FL*H + H)/2];
+  }
+
+  // ── ป้ายชื่อเกาะ = ปุ่ม HTML จริง ──
+  const labels = ISLANDS.map((isl, i) => {
+    const b = document.createElement('button'); b.className = 'lbl';
+    b.innerHTML = `<i style="background:${isl.color}"></i>${isl.name}`;
+    b.onclick = () => focus(i); document.body.appendChild(b); return b;
+  });
+  document.getElementById('back').onclick = () => focus(-1);
+  addEventListener('keydown', (e) => { if (e.key === 'Escape') focus(-1); });
+
+  // ── ลากหมุน / คลิกเลือกเกาะ (pick pass 1×1) ──
+  let down = null;
+  cv.addEventListener('pointerdown', (e) => { down = { x: e.clientX, d0: cam.drag, moved: false }; cv.setPointerCapture(e.pointerId); });
+  cv.addEventListener('pointermove', (e) => { if (!down) return; const dx = e.clientX - down.x; if (Math.abs(dx) > 4) down.moved = true;
+    cam.drag = Math.max(-.44, Math.min(.44, down.d0 - dx * .004)); });
+  cv.addEventListener('pointerup', (e) => { if (down && !down.moved) pick(e.clientX, e.clientY); down = null; });
+
+  const pfb = gl.createFramebuffer(), ptex = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, ptex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, pfb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, ptex, 0);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  function pick(x, y) {
+    const s = cv.width / innerWidth;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, pfb); gl.viewport(0, 0, 1, 1);
+    gl.uniform1i(U.uPick, 1); gl.uniform2f(U.uPickXY, x * s, (innerHeight - y) * s);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    const px = new Uint8Array(4); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+    gl.uniform1i(U.uPick, 0); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    if (px[0] > 0) focus(px[0] - 1);
+  }
+
+  // ── คุณภาพ + ความละเอียดปรับเองตามเวลาเฟรม ──
+  let q = innerWidth < 820 ? 0 : 1, scale = .6, acc = 0, n = 0;
+  const qBtns = [...document.querySelectorAll('#hud [data-q]')];
+  const setQ = (v) => { q = v; qBtns.forEach((b) => b.setAttribute('aria-pressed', String(+b.dataset.q === v))); scale = Math.min(scale, QUALITY[q].maxScale); };
+  qBtns.forEach((b) => b.onclick = () => setQ(+b.dataset.q)); setQ(q);
+  const params = new URLSearchParams(location.search);
+  if (params.has('scale')) scale = +params.get('scale');
+  const fixedScale = params.has('scale');
+
+  let running = true, last = performance.now(), t0 = last;
+  document.addEventListener('visibilitychange', () => { running = !document.hidden; if (running) { last = performance.now(); requestAnimationFrame(frame); } });
+
+  function frame(now) {
+    if (!running) return;
+    const dt = now - last; last = now;
+    if (!fixedScale) { acc += dt; n++;
+      if (n >= 20) { const avg = acc / n; acc = n = 0;
+        if (avg > 22 && scale > .35) scale = Math.max(.35, scale - .1);
+        else if (avg < 14 && scale < QUALITY[q].maxScale) scale = Math.min(QUALITY[q].maxScale, scale + .05); } }
+    const W = Math.round(innerWidth * scale), H = Math.round(innerHeight * scale);
+    if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
+
+    if (tween) { const k = Math.min(1, (now - tween.t0) / tween.dur), e = ease(k);
+      for (let i = 0; i < 3; i++) cam.ta[i] = tween.from.ta[i] + (tween.to.ta[i] - tween.from.ta[i]) * e;
+      cam.dist = tween.from.dist + (tween.to.dist - tween.from.dist) * e;
+      cam.pitch = tween.from.pitch + (tween.to.pitch - tween.from.pitch) * e; if (k >= 1) tween = null; }
+    const time = (now - t0) / 1000;
+    cam.yaw = reduce ? 0 : Math.sin(time * .08) * .1;
+    const ro = eye();
+
+    gl.viewport(0, 0, W, H);
+    gl.uniform3f(U.iResolution, W, H, 1); gl.uniform1f(U.iTime, reduce ? 0 : time);
+    gl.uniform3f(U.uRo, ...ro); gl.uniform3f(U.uTa, ...cam.ta); gl.uniform1f(U.uFl, FL);
+    gl.uniform1i(U.uSteps, QUALITY[q].steps); gl.uniform1i(U.uShadow, QUALITY[q].shadow);
+    gl.uniform1f(U.uHasMascot, hasMascot);
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+
+    ISLANDS.forEach((isl, i) => { const s = project([isl.c[0], isl.c[1] + isl.top, isl.c[2]], ro), b = labels[i];
+      if (!s) { b.style.display = 'none'; return; } b.style.display = 'flex'; b.style.left = s[0] + 'px'; b.style.top = s[1] + 'px'; });
+    document.getElementById('stat').textContent = `${dt.toFixed(1)} ms · scale ${scale.toFixed(2)} · ${W}×${H}`;
+    window.__proto = { cam, scale, q };
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

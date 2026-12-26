@@ -208,6 +208,11 @@ class AudioSys {
     src.stop(t0 + dur + 0.05);
   }
 
+  thud() {
+    this.tone({ freq: 190, freqEnd: 55, dur: 0.2, gain: 0.26 });
+    this.noise({ dur: 0.16, gain: 0.12, filter: 'lowpass', freq: 800, freqEnd: 160 });
+  }
+
   play(name) {
     if (this.muted) return;
     switch (name) {
@@ -231,6 +236,21 @@ class AudioSys {
           });
         }
         break;
+      case 'jump': // กระติ๊บพุ่งข้ามเกาะ: ย่อ → เด้ง → ลมวูบ
+        this.tone({ freq: 210, freqEnd: 760, type: 'sine', dur: 0.2, gain: 0.2 });
+        this.tone({ freq: 420, freqEnd: 1240, type: 'triangle', dur: 0.26, gain: 0.06, delay: 0.04 });
+        this.noise({ dur: 0.75, gain: 0.09, freq: 420, freqEnd: 2400, delay: 0.05 });
+        for (let i = 0; i < 6; i++) this.tone({ freq: [784, 988, 1175, 1568, 1976, 2349][i], type: 'triangle', dur: 0.12, gain: 0.035, delay: 0.12 + i * 0.07 });
+        break;
+      case 'whoosh': // หมุนฉาก
+        this.noise({ dur: 0.3, gain: 0.05, freq: 500, freqEnd: 1500 });
+        break;
+      // ลงพื้น: ตุ้บ + เสียงประจำเกาะ
+      case 'land-arcade': this.thud(); [988, 1319, 1976].forEach((f, i) => this.tone({ freq: f, type: 'square', dur: 0.1, gain: 0.035, delay: 0.06 + i * 0.07 })); break;
+      case 'land-festival': this.thud(); [0.1, 0.24].forEach((d) => { this.tone({ freq: 150, freqEnd: 62, dur: 0.24, gain: 0.26, delay: d }); this.noise({ dur: 0.06, gain: 0.08, filter: 'lowpass', freq: 900, delay: d }); }); break;
+      case 'land-library': this.thud(); [1047, 1319, 1568, 2093].forEach((f, i) => this.tone({ freq: f, dur: 0.5, gain: 0.05, delay: 0.06 + i * 0.09 })); break;
+      case 'land-studio': this.thud(); [523, 659, 784, 1047].forEach((f) => this.tone({ freq: f, type: 'triangle', dur: 0.4, gain: 0.05, delay: 0.08 })); break;
+      case 'land-home': this.thud(); this.tone({ freq: 1319, dur: 0.45, gain: 0.09, delay: 0.06 }); this.tone({ freq: 1047, dur: 0.6, gain: 0.09, delay: 0.28 }); break;
       case 'pop': // แตะพื้น
         this.tone({ freq: 320, freqEnd: 90, type: 'sine', dur: 0.1, gain: 0.18 });
         break;

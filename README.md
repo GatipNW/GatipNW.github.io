@@ -4,11 +4,11 @@
 
 ### ▶ [**gatipnw.github.io**](https://gatipnw.github.io/)
 
-[![Live](https://img.shields.io/badge/live-gatipnw.github.io-e5484d?style=flat-square)](https://gatipnw.github.io/)
-![Vanilla JS](https://img.shields.io/badge/vanilla-JS%20%2B%20Canvas%202D-d9a441?style=flat-square)
-![No build step](https://img.shields.io/badge/build%20step-none-101226?style=flat-square)
-![i18n](https://img.shields.io/badge/i18n-TH%20%C2%B7%20EN%20%C2%B7%20JA-4a6fa5?style=flat-square)
-![Frame budget](https://img.shields.io/badge/render-1.2ms%2Fframe-3f8f5f?style=flat-square)
+[![Live](https://img.shields.io/badge/live-gatipnw.github.io-c92c44?style=flat-square)](https://gatipnw.github.io/)
+![Vanilla JS](https://img.shields.io/badge/vanilla-JS%20%2B%20WebGL2-6a48f0?style=flat-square)
+![No build step](https://img.shields.io/badge/build%20step-none-241c3a?style=flat-square)
+![i18n](https://img.shields.io/badge/i18n-TH%20%C2%B7%20EN%20%C2%B7%20JA-0b6e99?style=flat-square)
+![3D models](https://img.shields.io/badge/3D%20models-0-14774f?style=flat-square)
 
 CV —
 [English](https://gatipnw.github.io/assets/resume-nipith-wongsirikul.pdf) ·
@@ -19,58 +19,67 @@ CV —
 
 ---
 
-A playable resume by **Nipith Wongsirikul (Gatip)** — game localization (JA/EN → TH),
-LQA and Thai-market marketing. Walk around a small library on the moon: an arcade wing
-of four cabinets for game work, six book sets for everything else, and a reception desk
-with contact details, documents and the business card. Or skip the game and read the
-plain resume from the front page.
+An interactive resume by **Nipith Wongsirikul (Gatip)** — game localization (JA/EN → TH),
+LQA and Thai-market marketing. The camera breaks through the clouds onto five small islands with eleven things to click:
+a translators' guild for game work, a sakura village for events, a magic academy, a mushroom
+studio, and a post cottage
+for contact details and documents. Or skip it and read the plain resume from the front page.
 
 <div align="center">
-  <img src=".github/media/demo.webp" alt="Walking to an arcade cabinet and opening a work panel" width="100%">
+  <img src=".github/media/demo.webp" alt="Flying to an island and opening a work card" width="100%">
 </div>
 
 | | |
 |:--|:--|
-| <img src=".github/media/shot-title.webp" alt="Title screen"> | <img src=".github/media/shot-room.webp" alt="Studio room"> |
-| <img src=".github/media/shot-panel.webp" alt="Content panel"> | <img src=".github/media/shot-resume.webp" alt="Resume mode"> |
+| <img src=".github/media/shot-title.webp" alt="Front page"> | <img src=".github/media/shot-islands.webp" alt="All islands"> |
+| <img src=".github/media/shot-panel.webp" alt="Content card"> | <img src=".github/media/shot-resume.webp" alt="Resume mode"> |
 
 ## Features
 
 - **Thai / English / Japanese.** Every string lives in [`js/data/content.js`](js/data/content.js);
   `?lang=` in the URL wins, then the saved choice, then English. Switching re-renders
-  open panels with no reload.
-- **One games dataset** (`GAMES` in `content.js`) feeds both the cabinet carousel/grid
-  and Resume Mode — titles, roles and release status are never typed twice. Adult
-  titles show a text card until you ask for the cover.
-- **Quick menu (☰ / M)** opens any section without walking.
+  open cards with no reload.
+- **One games dataset** (`GAMES` in `content.js`) feeds both the cards and Resume Mode —
+  titles, roles and release status are never typed twice. Adult titles show a text card
+  until you ask for the cover.
 - **The Japanese resume follows 職務経歴書 section order** — 職務経歴 → 実績 →
   活かせる経験・知識・技術 → 学歴 → コンタクト — not a translation of the English CV.
-  Section order is per-locale data.
-- **Resume Mode** — plain scrolling HTML, reachable from the title screen, screen reader
-  friendly, with a print stylesheet.
-- **Touch support** down to 360 px wide; `prefers-reduced-motion` respected throughout.
+- **Any section in two clicks** from the bar at the bottom, which stays available while a card
+  is open, or in one long page in Resume Mode, which also has a print stylesheet.
+- **360° view.** Drag to orbit in any direction, from overhead to underneath, scroll or pinch to zoom, `Q`/`E` to turn. Islands that would
+  block the view sink out of the way.
+- **Keyboard, touch and reduced motion.** Island and object labels are real HTML buttons;
+  layouts are checked from 360 px wide; motion stops when the system asks for it.
 
-## Tech
+## The scene
 
-Vanilla JS (ES modules) + Canvas 2D. No framework, no bundler, no build step, no runtime
-dependency except Google Fonts. `renderer.draw` runs at 1.2 ms median / 2.1 ms p95 per
-frame (0.5 ms in the library scene): no `ctx.shadowBlur` in the draw loop, gradients and glows pre-rendered once, no
-per-frame allocation, one `requestAnimationFrame` loop that stops when the tab is hidden.
+There are no 3D models and no 3D library. The islands are signed distance functions
+raymarched in [a fragment shader](js/scene/islands.frag.js), drawn at an adaptive
+resolution and sharpened by a small second pass.
 
-Scenes, sprites, logos and showcase slides are generated by Python scripts in
-[`tools/`](tools/) (numpy + pillow, fixed seeds), as is the media in this README —
-[`tools/gh_media.py`](tools/gh_media.py) drives a headless browser over CDP to capture it
-from the running game.
+- `map()` is called from a single place in the shader. Direct3D inlines it at every call,
+  so this alone took compile time from about 37 s to under 10 s on the development machine.
+- The same source is compiled as six smaller programs in parallel (the sky, and one per island)
+  that share a depth buffer. All six are ready in about 2–3 s; the sky alone in about one.
+- It compiles in the background. Browsers without a usable GPU get a still image of the
+  same view; everything remains clickable.
+- A small cloud shader plays during that wait, then bursts open; each island rises as soon as
+  its program is ready.
+- The mascot is part of the same shader; it somersaults to whichever island you visit. Trails,
+  confetti and fireworks are drawn on a 2D canvas on top.
+- Toy-like villagers and slimes wander each island, stop to rest and wave; click one to say hello. Lighting is
+  two-step cel shading, with ink outlines taken from the depth buffer.
+- Nothing is drawn while the resume is open or the tab is hidden.
 
 ```
 index.html · css/style.css
 js/     main.js · i18n.js · audio.js
-        engine/  camera · input · collision · particles · renderer
-        world/   player · objects · map
-        ui/      title · panels · resume
-        data/    content.js
+        scene/   shader · camera · renderer · icon atlas
+        ui/      hero · labels · panels · resume
+        data/    content.js · islands.js
 assets/ images · audio · PDFs
-tools/  Python generators · dev server
+tools/  asset scripts · dev server
+legacy/ the previous walkable 2D version (not loaded)
 ```
 
 ## Run locally

@@ -2,6 +2,35 @@
 
 All notable changes to this project. Dates are the day the work landed on `main`.
 
+## [3.0.0] — unreleased
+
+### Sky Islands
+
+- The walkable moon library is replaced by five floating islands drawn by a single raymarched
+  fragment shader (WebGL2, no models, no library). Click an island to fly there, click an object
+  to open its card. All 11 objects and their content are unchanged.
+- Light theme. Cards open as a side sheet on desktop and a bottom sheet on phones; body text is
+  16–17 px on a solid background.
+- Opening sequence: rush through a cloud tunnel, the clouds burst open, islands rise, the mascot
+  lands. Skippable; off under reduced motion.
+- The world can be orbited 360° and zoomed. A bottom bar switches islands from anywhere, even with
+  a card open.
+- Fantasy anime theme with larger islands, each a place that matches the work: a translators' guild
+  town, a sakura village, a magic academy, a mushroom studio and a post cottage with an airship.
+- Ten toy-like villagers and ten slimes wander the islands and greet the visitor; a dragon circles
+  the world. Cel shading and ink outlines.
+- Every island has a waterfall, swaying grass and something to find behind it, plus crystals below.
+- Towering clouds, a rainbow, smiling clouds and far-off islets fill the sky in every direction.
+- The camera tilts from overhead to underneath; the light follows it and fast spins kick up wind.
+- New sounds and particle effects for hops and landings.
+- The scene compiles as eight parallel shader programs instead of one, cutting the wait from about
+  5.5 s to 2–3 s.
+- The mascot is modelled in the shader, always moving, and hops between islands with the visitor.
+- Cards look like an object from their island (quest board, stall, spellbook, mushroom house, airmail) and are split into pages.
+- Still-image fallback when there is no usable GPU; the scene is static under reduced motion.
+- Labels are HTML buttons, so the whole scene works by keyboard. Arrow keys move between islands.
+- Logo slides and the share image redrawn to match. Old engine and tools moved to `legacy/`.
+
 ## [2.0.0] — 2026-09-13
 
 Rebuilt for the Thailand Game Show business card (the QR points at the root URL).
