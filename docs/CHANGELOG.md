@@ -2,7 +2,7 @@
 
 All notable changes to this project. Dates are the day the work landed on `main`.
 
-## [3.0.0] — unreleased
+## [3.0.0] — 2026-12-27
 
 ### Sky Islands
 
