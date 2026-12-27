@@ -8,11 +8,13 @@
 
 import { i18n } from '../i18n.js';
 import { audio } from '../audio.js';
+import { icon, plain } from './icons.js';
 import { BRAND, SHOWCASE, GAMES } from '../data/content.js';
 import { OBJECTS, islandOf } from '../data/islands.js';
 
-const REDUCED = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
-  && localStorage.getItem('fx') !== 'full';
+const REDUCED = () => /[?&]fx=0/.test(location.search);
+// บอกฉากว่ากำลังดูชิ้นไหนอยู่: el._show() คืน { img, title, sub, i, n } · เปลี่ยนแล้วยิง event 'show' (Panels ฟัง)
+const exposes = (e, fn) => { e.dataset.show = ''; e._show = fn; return () => e.dispatchEvent(new Event('show', { bubbles: true })); };
 const SCROLL_BEHAVIOR = () => (REDUCED() ? 'auto' : 'smooth');
 
 function capText(cap) {
@@ -30,10 +32,10 @@ function el(tag, cls, text) {
 // ---------- ชิ้นส่วนที่ใช้ร่วมกับ Resume Mode ----------
 
 export function buildStats(stats) {
-  const row = el('div', 'stat-row');
+  const row = el('div', `stat-row n${stats.length}`);
   for (const s of stats) {
     const chip = el('div', 'stat-chip');
-    chip.append(el('div', `stat-v${String(s.v).length > 5 ? ' long' : ''}`, s.v), el('div', 'stat-l', s.l));
+    chip.append(el('div', `stat-v${String(s.v).length > 4 ? ' long' : ''}`, s.v), el('div', 'stat-l', s.l));
     row.appendChild(chip);
   }
   return row;
@@ -62,6 +64,37 @@ export function buildBullets(lines, cls = '') {
   return ul;
 }
 
+// กราฟแท่งแนวนอน (%) — แถวสุดท้าย = แถวที่อยากให้มอง
+export function buildChart(c) {
+  const fig = el('figure', 'chart'), max = Math.max(...c.rows.map((x) => x.v)) * 1.12;
+  fig.append(el('figcaption', 'chart-head', c.head));
+  c.rows.forEach((x, i) => {
+    const row = el('div', `chart-row${i === c.rows.length - 1 ? ' key' : ''}`), bar = el('i');
+    bar.style.width = `${(x.v / max) * 100}%`;
+    const track = el('span', 'chart-track'); track.append(bar, el('b', null, `${x.v}%`));
+    row.append(el('span', 'chart-l', x.l), track);
+    fig.append(row);
+  });
+  fig.append(el('p', 'chart-note', c.note));
+  return fig;
+}
+
+// รายงาน/เอกสารภายนอก: การ์ดกดทั้งใบ
+function buildReports(d) {
+  const sec = el('section', 'reports');
+  sec.append(el('h3', 'sec-head', d.reportsHead), el('p', 'chart-note', d.reportsNote));
+  for (const x of d.reports) {
+    const a = el('a', 'report');
+    a.href = x.url; a.target = '_blank'; a.rel = 'noopener';
+    const t = el('span'); t.append(el('b', null, x.t), el('small', null, x.d));
+    a.append(t, el('i', null, '↗')); a.lastChild.setAttribute('aria-hidden', 'true');
+    a.addEventListener('click', () => audio.play('click'));
+    sec.append(a);
+  }
+  sec.append(buildLinks([d.folder]));
+  return sec;
+}
+
 export function buildTags(tags) {
   const row = el('div', 'tag-row');
   for (const t of tags) row.appendChild(el('span', 'tag', t));
@@ -73,7 +106,7 @@ export function buildLinks(links) {
   const row = el('div', 'panel-links');
   for (const l of links) {
     if (!l.url) continue;
-    const a = el('a', 'panel-link', l.label);
+    const a = el('a', 'panel-link', plain(l.label));
     a.href = l.url;
     if (l.download) a.setAttribute('download', '');
     else if (!l.url.startsWith('mailto:')) { a.target = '_blank'; a.rel = 'noopener'; }
@@ -114,7 +147,7 @@ export function buildDocs(docs, head) {
   if (head) sec.appendChild(el('h3', 'sec-head', head));
   for (const d of list) {
     const row = el('div', 'doc-row');
-    const open = el('a', 'doc-open', `📄 ${d.label}`);
+    const open = el('a', 'doc-open', plain(d.label)); open.insertAdjacentHTML('afterbegin', icon('doc'));
     open.href = d.url;
     open.target = '_blank';
     open.rel = 'noopener';
@@ -203,6 +236,9 @@ export function gameNames(g) {
   return { primary: g.en, secondary: '', thai: hasTh ? g.th : '' };
 }
 
+// ผลของการกดต้องอยู่ในจอเสมอ
+const reveal = (x, block = 'nearest') => requestAnimationFrame(() => x.scrollIntoView({ block, behavior: SCROLL_BEHAVIOR() }));
+
 function gameCard(g, T, idx) {
   const card = el('article', 'gcard');
   card.dataset.idx = idx;
@@ -214,11 +250,11 @@ function gameCard(g, T, idx) {
   if (g.mature) {
     // การ์ดตัวอักษรก่อน — โหลดภาพเฉพาะเมื่อกด (ไม่โหลดล่วงหน้า)
     const tcard = el('div', 'gcard-text');
-    tcard.append(el('strong', null, nm.primary), el('span', null, nm.secondary));
+    const title = () => (art.classList.contains('revealed') ? nm.primary : `${T.matureTag} · ${idx + 1}`);   // ชื่อ 18+ ขึ้นเมื่อผู้ใช้เลือกดูเองเท่านั้น
+    tcard.append(el('strong', null, T.matureTag));
     const tag = el('span', 'gcard-18', '18+');
     const btn = el('button', 'gcard-reveal', T.showCover);
     btn.type = 'button';
-    btn.setAttribute('aria-label', `${T.showCover} — ${nm.primary}`);
     btn.addEventListener('click', () => {
       audio.play('blip');
       if (art.classList.toggle('revealed')) {
@@ -227,6 +263,8 @@ function gameCard(g, T, idx) {
       } else {
         btn.textContent = T.showCover;
       }
+      card.querySelector('.gcard-title').textContent = title();
+      card.querySelectorAll('.gcard-th, .gcard-thai').forEach((x) => { x.hidden = !art.classList.contains('revealed'); });
     });
     art.append(tcard, tag, btn);
   } else {
@@ -235,7 +273,7 @@ function gameCard(g, T, idx) {
     art.appendChild(img);
   }
   const body = el('div', 'gcard-body');
-  body.appendChild(el('h4', 'gcard-title', nm.primary));
+  body.appendChild(el('h4', 'gcard-title', g.mature ? `${T.matureTag} · ${idx + 1}` : nm.primary));
   if (nm.secondary) body.appendChild(el('div', 'gcard-th', nm.secondary));
   const roles = el('div', 'gcard-roles');
   for (const r of g.roles) roles.appendChild(el('span', 'role-tag', T.roles[r] ?? r));
@@ -269,6 +307,7 @@ function gameCard(g, T, idx) {
   steam.addEventListener('click', () => audio.play('click'));
   btns.append(more, steam);
   body.append(btns, det);
+  if (g.mature) body.querySelectorAll('.gcard-th, .gcard-thai').forEach((x) => { x.hidden = true; });
   card.append(art, body);
   return card;
 }
@@ -276,7 +315,8 @@ function gameCard(g, T, idx) {
 function buildGamesShowcase(groups) {
   const T = i18n.t('games');
   const wrap = el('section', 'games-zone');
-  const list = GAMES.filter((g) => groups.includes(g.group));
+  const list = groups.flatMap((id) => GAMES.filter((g) => g.group === id));   // เรียงตามหมวด (เกมทั่วไปขึ้นก่อน 18+)
+  const about = [];
   // หัวหมวด + คำอธิบายระดับหมวด (ไม่ซ้ำทุกการ์ด)
   for (const gid of groups) {
     const grp = T.groups[gid];
@@ -285,9 +325,9 @@ function buildGamesShowcase(groups) {
     const h = el('div', 'games-group');
     h.appendChild(el('h3', 'sec-head', `${grp.head} · ${n}`));
     h.appendChild(el('p', 'games-desc', grp.desc));
-    wrap.appendChild(h);
+    about.push(h);
   }
-  // carousel
+  // carousel (ขึ้นก่อนคำอธิบายหมวด — เปิดหน้ามาต้องเห็นเกมเลย)
   const car = el('div', 'gcar');
   const track = el('div', 'gcar-track');
   track.setAttribute('tabindex', '0');
@@ -306,21 +346,22 @@ function buildGamesShowcase(groups) {
   const counter = el('span', 'gcar-count');
   counter.setAttribute('aria-live', 'polite');
   nav.append(prev, counter, next);
-  car.append(track, nav);
+  car.append(nav, track);          // ตัวนับ+ลูกศรอยู่เหนือรูป เห็นทันทีว่ามีอีกหลายเกม
   wrap.appendChild(car);
   // กริดรูปย่อ: ข้ามไปเกมใดก็ได้ทันที
   const grid = el('div', 'ggrid');
   grid.setAttribute('role', 'list');
-  wrap.appendChild(el('p', 'ggrid-hint', T.gridHint));
+  wrap.appendChild(el('p', 'ggrid-hint', list.length > 5 ? `${T.picked(list.length)} · ${T.gridHint}` : T.gridHint));
   const thumbs = list.map((g, i) => {
     const b = el('button', 'gthumb' + (g.mature ? ' mature' : ''));
     const nm = gameNames(g);
     b.type = 'button';
     b.setAttribute('role', 'listitem');
-    b.setAttribute('aria-label', `${i + 1}. ${nm.primary}`);
-    b.title = nm.primary;
+    const label = g.mature ? T.matureTag : nm.primary;
+    b.setAttribute('aria-label', `${i + 1}. ${label}`);
+    b.title = label;
     if (g.mature) {
-      b.append(el('span', 'gthumb-n', String(i + 1)), el('span', 'gthumb-t', nm.primary));
+      b.append(el('span', 'gthumb-n', String(i + 1)), el('span', 'gthumb-t', '18+'));
     } else {
       const im = el('img');
       im.src = g.img;
@@ -328,13 +369,17 @@ function buildGamesShowcase(groups) {
       im.loading = 'lazy';
       b.append(im, el('span', 'gthumb-n', String(i + 1)));
     }
-    b.addEventListener('click', () => { audio.play('blip'); goTo(i); });
+    b.addEventListener('click', () => { audio.play('blip'); goTo(i); reveal(car, 'start'); });
     grid.appendChild(b);
     return b;
   });
-  wrap.appendChild(grid);
+  wrap.append(grid, ...about);
 
   let cur = 0;
+  const changed = exposes(wrap, () => {
+    const g = list[cur], nm = gameNames(g);   // เกม 18+ ไม่โหลดปก และไม่ขึ้นชื่อในฉาก
+    return { img: g.mature ? '' : g.img, title: g.mature ? T.matureTag : nm.primary, sub: '', i: cur, n: list.length };
+  });
   const goTo = (i) => {
     cur = (i + list.length) % list.length;
     track.scrollTo({ left: track.clientWidth * cur, behavior: SCROLL_BEHAVIOR() });
@@ -343,6 +388,7 @@ function buildGamesShowcase(groups) {
   const sync = () => {
     counter.textContent = `${cur + 1} ${i18n.t('ui.of')} ${list.length}`;
     thumbs.forEach((t, k) => t.classList.toggle('on', k === cur));
+    clearTimeout(wrap._t); wrap._t = setTimeout(changed, 90);
   };
   prev.addEventListener('click', () => { audio.play('blip'); goTo(cur - 1); });
   next.addEventListener('click', () => { audio.play('blip'); goTo(cur + 1); });
@@ -368,6 +414,8 @@ export function buildGamesList(groups) {
     if (!items.length || !grp) continue;
     wrap.appendChild(el('h3', 'sec-head', `${grp.head} · ${items.length}`));
     wrap.appendChild(el('p', 'games-desc', grp.desc));
+    let host = wrap;
+    if (items.every((g) => g.mature)) { host = el('details', 'glist-fold'); host.appendChild(el('summary', null, T.foldMature(items.length))); wrap.appendChild(host); }   // เปิดในออฟฟิศได้: รายชื่อ 18+ พับไว้
     const ul = el('ul', 'glist');
     for (const g of items) {
       const li = el('li', 'glist-item');
@@ -389,7 +437,7 @@ export function buildGamesList(groups) {
       li.append(name, meta);
       ul.appendChild(li);
     }
-    wrap.appendChild(ul);
+    host.appendChild(ul);
   }
   return wrap;
 }
@@ -452,6 +500,12 @@ function buildCarousel(slides) {
         inner = card;
       }
     }
+    if (s.img && !s.url && !s.logoCard && !s.video) {
+      const z = el('button', 'car-link zoom'), src = s.img, alt = capText(s.cap);
+      z.type = 'button'; z.setAttribute('aria-label', alt);
+      z.addEventListener('click', () => { audio.play('pop'); openLightbox(src, alt); });
+      z.appendChild(inner); inner = z;
+    }
     if (s.url && !s.video) {
       const a = el('a', 'car-link');
       a.href = s.url;
@@ -476,8 +530,14 @@ function buildCarousel(slides) {
       dots.appendChild(d);
       return d;
     });
+    let cur = 0, timer = 0;
+    const changed = exposes(wrap, () => {
+      const s = slides[cur], [title, ...rest] = capText(s.cap).split(/\s*[—–]\s*/);
+      return { img: s.video ? `assets/showcase/slides/yt${s.video.vertical ? 's' : ''}-${s.video.id}.webp` : s.mystery || s.text ? '' : s.img, title: title || s.text || '?', sub: rest.join(' · '), i: cur, n: slides.length };
+    });
     track.addEventListener('scroll', () => {
       const i = Math.round(track.scrollLeft / Math.max(1, track.clientWidth));
+      if (i !== cur) { cur = i; clearTimeout(timer); timer = setTimeout(changed, 90); }   // เลื่อนผ่านหลายใบ = บอกแค่ใบที่หยุด
       dotEls.forEach((d, k) => d.classList.toggle('on', k === i));
     }, { passive: true });
     for (const [cls, dir, lbl] of [['prev', -1, 'ui.prev'], ['next', 1, 'ui.next']]) {
@@ -530,7 +590,7 @@ function buildBrands(brands) {
         card.classList.add('active');
         detail.innerHTML = '';
         detail.append(el('strong', null, b.name || b.alt || b.text || ''), el('span', null, capText(b.d)));
-        detail.classList.remove('hidden');
+        detail.classList.remove('hidden'); reveal(detail);
       };
       card.addEventListener('click', toggle);
       card.addEventListener('keydown', (e) => {
@@ -576,7 +636,7 @@ function buildGames(games) {
     const art = el('div', 'game-art');
     const im = el('img');
     im.src = g.img;
-    im.alt = g.title;
+    im.alt = capText(g.title);
     im.loading = 'lazy';
     art.appendChild(im);
     const studio = el('div', 'game-studio');
@@ -590,7 +650,7 @@ function buildGames(games) {
     }
     studio.appendChild(el('span', null, g.studio));
     const body = el('div', 'game-body');
-    body.append(studio, el('h4', 'game-title', g.title), el('p', 'game-desc', capText(g.d)));
+    body.append(studio, el('h4', 'game-title', capText(g.title)), el('p', 'game-desc', capText(g.d)));
     card.append(art, body);
     if (g.url) {
       const a = el('a', 'game-btn', '▶ STEAM');
@@ -611,7 +671,7 @@ function buildLogoWall(wall) {
   if (wall.hint) zone.appendChild(el('div', 'net-hint', capText(wall.hint)));
   for (const g of wall.groups) {
     const head = el('h3', 'net-head', capText(g.head));
-    const grid = el('div', 'net-grid');
+    const grid = el('div', `net-grid n${g.items.length}`);
     const detail = el('div', 'net-detail hidden');
     let active = null;
     for (const it of g.items) {
@@ -621,10 +681,9 @@ function buildLogoWall(wall) {
       const img = el('img');
       img.src = it.img;
       img.alt = it.name;
-      img.loading = 'lazy';
       box.appendChild(img);
       card.append(box, el('span', 'net-name', it.name));
-      if (it.stat) card.appendChild(el('span', 'net-stat', it.stat));
+      if (it.stat) card.appendChild(el('span', 'net-stat', capText(it.stat)));
       card.addEventListener('click', () => {
         audio.play('blip');
         if (active === card) {
@@ -646,7 +705,7 @@ function buildLogoWall(wall) {
           a.addEventListener('click', (e) => { e.stopPropagation(); audio.play('click'); });
           detail.appendChild(a);
         }
-        detail.classList.remove('hidden');
+        detail.classList.remove('hidden'); reveal(detail);
       });
       grid.appendChild(card);
     }
@@ -686,9 +745,10 @@ function chapterParts(id, full) {
     if (show.slides) add('main', buildCarousel(show.slides));
     if (show.wall) add('wall', buildLogoWall(show.wall));
   }
+  if (data.chart) add('main', buildChart(data.chart));
   if (data.uses) add('main', buildUses(data.uses));
   if (full && data.stats) add('main', buildStats(data.stats));
-  add('work', buildBullets(full ? data.lines : (data.brief || data.lines)));
+  if (full || !data.uses) add('work', buildBullets(full ? data.lines : (data.brief || data.lines)));   // หน้าภาษา: กล่อง uses พูดครบแล้ว ไม่ต้องมีหน้าซ้ำ
   if (show.gameGroups) add('games', full ? buildGamesList(show.gameGroups) : buildGamesShowcase(show.gameGroups));
   if (!full && show.bigLogos) add('games', buildBigLogos(show.bigLogos));
   if (!full && show.games) add('games', buildGames(show.games));
@@ -696,6 +756,7 @@ function chapterParts(id, full) {
   else if (data.tags && (full || !show.brandsTop)) add('work', buildTags(data.tags));
   if (data.contactHead) add('contact', el('h3', 'sec-head', data.contactHead));
   if (data.links) add(data.contactHead ? 'contact' : 'work', buildLinks(data.links));
+  if (data.reports) add('reports', buildReports(data));
   if (data.docs) add('contact', buildDocs(data.docs, data.docsHead));
   if (data.cardHead) add('card', buildCard(data));
   return out;
@@ -718,7 +779,7 @@ function buildPages(id) {
     const to = parts.some(([p]) => p === 'contact') ? 'contact' : first;
     lone[0][0] = to;
   }
-  const order = parts.some(([p]) => p === 'contact') ? ['contact', 'card', 'work', 'main'] : ['main', 'wall', 'work', 'games'];
+  const order = parts.some(([p]) => p === 'contact') ? ['contact', 'card', 'work', 'main'] : ['main', 'wall', 'work', 'games', 'reports'];
   return order.map((key) => {
     const nodes = parts.filter(([p]) => p === key).map((x) => x[1]);
     if (!nodes.length) return null;
@@ -734,7 +795,8 @@ export class Panels {
    * @param onOpenChange  callback(isOpen) — main ใช้หยุดฉาก/ขยับกล้อง
    * @param onOpenZone    callback(zoneId) — main ใช้นับความคืบหน้า
    */
-  constructor({ onOpenChange, onOpenZone, onNext }) {
+  constructor({ onOpenChange, onOpenZone, onNext, onShow }) {
+    this.onShow = onShow;       // (ชิ้นที่กำลังดู) → ฉากเปลี่ยนตาม
     this.onNext = onNext;       // (id) → เปิดวัตถุถัดไปบนเกาะ · คืน null ถ้าไม่มีแล้ว
     this.onOpenChange = onOpenChange;
     this.onOpenZone = onOpenZone;
@@ -777,10 +839,12 @@ export class Panels {
       else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
     });
 
+    this.bodyEl.addEventListener('show', (e) => { if (this.openId && this.pages[this.page]?.contains(e.target)) this.emitShow(); });
     this.closeBtn.addEventListener('click', () => this.close());
-    this.root.addEventListener('pointerdown', (e) => {
-      if (e.button === 0 && e.target === this.root) this.close();
-    });
+    // ปิดตอน click (ไม่ใช่ pointerdown): ถ้าปิดก่อนยกนิ้ว คลิกจะทะลุไปโดนปุ่มข้างหลัง
+    let own = false;
+    this.root.addEventListener('pointerdown', (e) => { own = e.target === this.root; });
+    this.root.addEventListener('click', (e) => { if (own && e.target === this.root) this.close(); });
     this.root.addEventListener('contextmenu', (e) => {
       e.preventDefault();
       if (this.openId) this.close();
@@ -812,6 +876,7 @@ export class Panels {
     void this.box.offsetWidth;
     this.box.classList.add('opening');
     this.scrollEl.scrollTop = 0;
+    this.bodyEl.style.pointerEvents = 'none'; setTimeout(() => { this.bodyEl.style.pointerEvents = ''; }, 420);   // แตะเดิมที่เปิดการ์ดต้องไม่ไปโดนลิงก์ข้างใน
     this.syncScrollCue();
     audio.play('pop');
     this.onOpenChange(true);
@@ -828,7 +893,13 @@ export class Panels {
     const n = this.page + d, chapters = this.chaptersOf(this.openId);
     if (n >= 0 && n < this.pages.length) this.showPage(n, d);
     else if (chapters[this.chapter + d]) { this.render(this.openId, this.chapter + d, d < 0 ? 99 : 0); this.scrollEl.scrollTop = 0; }
-    else if (d > 0) { const nx = this.onNext?.(this.openId); if (nx) nx.go(); else this.close(); }
+    else { const nx = this.onNext?.(this.openId, d); if (nx) { nx.go(); if (d < 0) this.render(this.openId, 99, 99); } else if (d > 0) this.close(); }
+  }
+
+  emitShow() {
+    const page = this.pages[this.page], host = page?.querySelector('[data-show]');
+    const ch = i18n.t(`panels.${this.chaptersOf(this.openId)[this.chapter]}`);
+    this.onShow?.(this.openId, host ? host._show() : { img: '', title: ch.title, sub: '', page: i18n.t('ui.pages')[page?.dataset.key], i: this.page, n: 1 });
   }
 
   showPage(n, d = 1) {
@@ -845,14 +916,15 @@ export class Panels {
     }));
     this.box.style.setProperty('--prog', (n + 1) / this.pages.length);
     const chapters = this.chaptersOf(this.openId);
-    this.prevBtn.disabled = n === 0 && this.chapter === 0;
+    this.prevBtn.disabled = n === 0 && this.chapter === 0 && !this.onNext?.(this.openId, -1);
     this.prevBtn.setAttribute('aria-label', i18n.t('ui.backPage'));
     let next = '';
-    if (n === this.pages.length - 1) next = chapters[this.chapter + 1] ? i18n.t(`panels.${chapters[this.chapter + 1]}`).title : (this.onNext?.(this.openId)?.name || i18n.t('ui.close'));
-    document.getElementById('page-next-t').textContent = next;
+    if (n === this.pages.length - 1) next = chapters[this.chapter + 1] ? i18n.t(`panels.${chapters[this.chapter + 1]}`).title : (this.onNext?.(this.openId, 1)?.name || i18n.t('ui.close'));
+    document.getElementById('page-next-t').textContent = plain(next);
     this.nextBtn.classList.toggle('wide', !!next);
     this.nextBtn.setAttribute('aria-label', next ? `${i18n.t('ui.nextPage')}: ${next}` : i18n.t('ui.nextPage'));
     this.scrollEl.scrollTop = 0;
+    this.emitShow();
     requestAnimationFrame(() => this.syncScrollCue());
   }
 
@@ -865,7 +937,7 @@ export class Panels {
     this.chapter = Math.min(chapter, chapters.length - 1);
     const cur = chapters[this.chapter];
     const data = i18n.t(`panels.${cur}`);
-    this.titleEl.textContent = zoneName || data.title;
+    this.titleEl.textContent = plain(zoneName || data.title);
     // สี + ชื่อเกาะที่หัวการ์ด
     const isl = islandOf(id);
     this.kickerEl.textContent = isl ? i18n.t(`islands.${isl.id}.name`) : '';
@@ -884,7 +956,7 @@ export class Panels {
       this.tabsEl.setAttribute('aria-label', i18n.t('ui.chapters'));
       chapters.forEach((cid, i) => {
         const d = i18n.t(`panels.${cid}`);
-        const b = el('button', 'tab' + (i === this.chapter ? ' on' : ''), d?.title || cid);
+        const b = el('button', 'tab' + (i === this.chapter ? ' on' : ''), plain(d?.title || cid));
         b.type = 'button';
         b.setAttribute('role', 'tab');
         b.setAttribute('aria-selected', String(i === this.chapter));

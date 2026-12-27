@@ -54,7 +54,6 @@ JOBS = [
     ('kai-logo.jpg',               'kai',              'auto'),
     ('src-konami.png',             'konami',           'auto'),   # ★ จาก Wikimedia SVG 1280px
     ('magicmic-logo.png',          'magicmic',         'auto'),
-    ('src-pasona.png',             'pasona',           'auto'),   # ★ จาก Wikimedia SVG 1280px
     ('pokemon-unite-cs.png',       'pokemon-unite',    'auto'),
     ('stickyrice-logo.png',        'stickyrice',       'auto'),
     ('tgs-logo.webp',              'tgs',              'keep'),   # การ์ดไล่สีของงาน = ตัวโลโก้เอง

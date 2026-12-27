@@ -5,7 +5,7 @@
 ### ▶ [**gatipnw.github.io**](https://gatipnw.github.io/)
 
 [![Live](https://img.shields.io/badge/live-gatipnw.github.io-c92c44?style=flat-square)](https://gatipnw.github.io/)
-![Vanilla JS](https://img.shields.io/badge/vanilla-JS%20%2B%20WebGL2-6a48f0?style=flat-square)
+![Vanilla JS + three.js](https://img.shields.io/badge/vanilla-JS%20%2B%20three.js-6a48f0?style=flat-square)
 ![No build step](https://img.shields.io/badge/build%20step-none-241c3a?style=flat-square)
 ![i18n](https://img.shields.io/badge/i18n-TH%20%C2%B7%20EN%20%C2%B7%20JA-0b6e99?style=flat-square)
 ![3D models](https://img.shields.io/badge/3D%20models-0-14774f?style=flat-square)
@@ -20,9 +20,9 @@ CV —
 ---
 
 An interactive resume by **Nipith Wongsirikul (Gatip)** — game localization (JA/EN → TH),
-LQA and Thai-market marketing. The camera breaks through the clouds onto five small islands with eleven things to click:
-a translators' guild for game work, a sakura village for events, a magic academy, a mushroom
-studio, and a post cottage
+LQA and Thai-market marketing. The camera breaks through the clouds onto eight small islands with twelve things to click:
+a translators' guild for game work, a market observatory for Thai game market research, a sakura village for events, a magic academy, a studio airship
+whose big screen keeps cycling through the content, and a post cottage
 for contact details and documents. Or skip it and read the plain resume from the front page.
 
 <div align="center">
@@ -53,33 +53,32 @@ for contact details and documents. Or skip it and read the plain resume from the
 
 ## The scene
 
-There are no 3D models and no 3D library. The islands are signed distance functions
-raymarched in [a fragment shader](js/scene/islands.frag.js), drawn at an adaptive
-resolution and sharpened by a small second pass.
+The islands are drawn with [three.js](https://threejs.org), bundled in the repo, so there is no
+CDN and no build step. There are no downloaded models: every building, tree and character is
+shaped in code ([`js/scene/three/`](js/scene/three)).
 
-- `map()` is called from a single place in the shader. Direct3D inlines it at every call,
-  so this alone took compile time from about 37 s to under 10 s on the development machine.
-- The same source is compiled as six smaller programs in parallel (the sky, and one per island)
-  that share a depth buffer. All six are ready in about 2–3 s; the sky alone in about one.
-- It compiles in the background. Browsers without a usable GPU get a still image of the
-  same view; everything remains clickable.
-- A small cloud shader plays during that wait, then bursts open; each island rises as soon as
-  its program is ready.
-- The mascot is part of the same shader; it somersaults to whichever island you visit. Trails,
-  confetti and fireworks are drawn on a 2D canvas on top.
-- Toy-like villagers and slimes wander each island, stop to rest and wave; click one to say hello. Lighting is
-  two-step cel shading, with ink outlines taken from the depth buffer.
+- About 84,000 blades of grass bend in one shared wind that rolls across the whole world. They part
+  around the mascot and the mouse, and ripple when the mascot lands.
+- One material lights everything: two-step anime shading, real sun shadows, passing cloud shadows
+  and a haze matched to the sky. Bloom, light shafts and colour grading follow.
+- Characters are distance fields turned into meshes at load time, then posed every frame.
+- Windmill, banners, pinwheels and flying books keep moving; faint wind lines, dandelion seeds and
+  thin clouds drift through at all times.
+- Resolution follows measured GPU time, up to 120 fps on fast displays. Browsers without a usable
+  GPU get a still image of the same view, and everything remains clickable.
+- A small cloud shader plays while the islands are built, then bursts open.
 - Nothing is drawn while the resume is open or the tab is hidden.
 
 ```
 index.html · css/style.css
 js/     main.js · i18n.js · audio.js
-        scene/   shader · camera · renderer · icon atlas
+        scene/   camera · characters · effects · three/ (islands, materials, renderer)
+        vendor/  three.js
         ui/      hero · labels · panels · resume
         data/    content.js · islands.js
 assets/ images · audio · PDFs
 tools/  asset scripts · dev server
-legacy/ the previous walkable 2D version (not loaded)
+legacy/ earlier versions: the walkable 2D room and the raymarched islands (not loaded)
 ```
 
 ## Run locally

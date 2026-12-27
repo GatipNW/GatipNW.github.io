@@ -6,6 +6,40 @@ All notable changes to this project. Dates are the day the work landed on `main`
 
 ### Sky Islands
 
+- New interface identity: cloth woven in two languages, tied with red cord. Each island has its own Thai or Japanese
+  textile pattern on its labels, navigation tab and card.
+- The studio island is now an airship with a big screen that cycles through videos, partner pages and tournaments,
+  and follows the slide being read in the card.
+- Islanders are animal mascots: fox, bear, penguin, rabbit, cat, hamster captain and shiba.
+- Nine giant scenic islands in the distance, revealed by zooming out; thin cloud veils; islands bob and tilt visibly.
+- All visual effects now render in three.js instead of a 2D canvas overlay.
+- The scene is rebuilt with three.js (bundled, no CDN): real shadows, fields of grass that bend in the wind and
+  part around the mascot and the mouse, leafy trees, a turning windmill, cloth, and stone and tile detail.
+- Wind lines, dandelion seeds and thin clouds drift through the sky at all times.
+- Islands are laid out freely again, with the guild town and the academy as the landmarks, and drift gently.
+- Resume page has three levels of emphasis: main roles as highlighted cards with figures, secondary work in short,
+  side activities as single lines. Full details open on demand; print and find-in-page still cover everything.
+- Far fewer props on the islands.
+- The public Japanese resume no longer shows home address, phone number or date of birth.
+- Every island on the map now has its own label and can be entered directly; the LQA tower shares the guild island,
+  so there are eight islands. Zooming out of an island returns to the whole map, and the map zooms out further.
+- Deeper island colours. The opening sting plays alone: other effects wait and the music fades in after it.
+- More islands than before (five at first): the guild town and the academy are split into smaller islands, and a new market
+  observatory presents my Thai game market research (three reports, two datasets, one chart).
+- Each island has its own palette, plants and animals. Waterfalls and under-island crystals are gone.
+- Opening fanfare, synthesised in code, on the first tap. Interface reduced to one bar at the top right.
+- The site opens in the visitor's browser language when it is Thai, English or Japanese.
+
+- Visitor pass (tested as first-time visitors from Japan, Thailand and the US): first-visit tutorial, browser
+  Back steps back one layer, adult titles stay hidden until requested, characters and the mascot talk when
+  clicked, clearer wording in all three languages.
+- Sharper close-ups with temporal anti-aliasing, livelier ground, character activities, smoother orbit and zoom,
+  music that carries on between screens. The full-effects switch is gone; effects are always on.
+
+- RPG pass: planted sword, guild banners, receptionist and knight; navy-and-gold game windows; target
+  brackets on hover; recommended quests and headline numbers visible before clicking. The scene follows
+  the slide or game shown in the card. Full effects by default; up to 120 fps on fast displays.
+- Facts and the three PDFs match the December 2026 resume.
 - The walkable moon library is replaced by five floating islands drawn by a single raymarched
   fragment shader (WebGL2, no models, no library). Click an island to fly there, click an object
   to open its card. All 11 objects and their content are unchanged.

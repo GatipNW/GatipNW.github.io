@@ -8,14 +8,14 @@
        ก่อนหน้านี้ title คือ "Interactive Game Resume" → แปะลิงก์แล้วขึ้นกล่องเปล่า
        (title ใช้ค่านี้ตรงๆ ทุกภาษา ไม่มี JS เขียนทับ) -->
   <title>Nipith Wongsirikul — Game Localization · LQA · Thai-market Marketing (JA/EN→TH)</title>
-  <meta name="description" content="Nipith Wongsirikul — game localization (JA/EN→TH), LQA and Thai-market marketing. Portfolio and resume: 13 titles shipped with Thai on Steam, console LQA at DIGITAL HEARTS, JETRO pavilion at Thailand Game Show. Explore it as a small world of sky islands, or read the plain resume.">
+  <meta name="description" content="Nipith Wongsirikul — game localization (JA/EN→TH), LQA and Thai-market marketing. Portfolio and resume: 20+ titles shipped with Thai on Steam, console LQA at DIGITAL HEARTS, JETRO pavilion at Thailand Game Show. Explore it as a small world of sky islands, or read the plain resume.">
   <meta name="author" content="Nipith Wongsirikul">
   <meta name="theme-color" content="#6cbcff">
 
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Nipith Wongsirikul — Portfolio">
   <meta property="og:title" content="Nipith Wongsirikul — Game Localization · LQA · Thai-market Marketing">
-  <meta property="og:description" content="JA/EN→TH game localization, LQA and Thai-market marketing · 13 titles shipped with Thai on Steam · 1M+ characters · JETRO pavilion at Thailand Game Show · portfolio + resume">
+  <meta property="og:description" content="JA/EN→TH game localization, LQA and Thai-market marketing · 20+ titles shipped with Thai on Steam · 2.8M+ characters · JETRO pavilion at Thailand Game Show · portfolio + resume">
   <!-- ★★ og:image / og:url ต้องเป็น URL เต็มเสมอ — บอทบางเจ้า (โดยเฉพาะ LinkedIn)
        ไม่ยอม resolve path สัมพัทธ์ แล้วจะขึ้นการ์ดไม่มีรูป
        ถ้าย้ายโดเมนเมื่อไหร่ ต้องกลับมาแก้ 3 บรรทัดนี้ (og:image · og:url · canonical) -->
@@ -37,29 +37,27 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 
-  <script>/* ฉากเปิดแหวกเมฆ — ไม่เล่นถ้าผู้ใช้ปิดแอนิเมชัน / ?intro=0 / ?gl=0 */
-    (function(){var q=location.search,r=matchMedia('(prefers-reduced-motion: reduce)').matches;try{if(localStorage.fx==='full')r=false}catch(e){}
-      if(!r&&!/[?&](intro|gl)=0/.test(q))document.documentElement.classList.add('intro')})()</script>
+  <script>/* ฉากเปิดแหวกเมฆ — ข้ามได้ด้วย ?intro=0 / ?gl=0 / ?fx=0 (เทส) */
+    if(!/[?&](intro|gl|fx)=0/.test(location.search))document.documentElement.classList.add('intro')</script>
   <!-- จอแรก = ภาพนิ่งของฉาก (poster) + การ์ดชื่อ · shader คอมไพล์เบื้องหลังแล้วเฟดเข้ามาแทน -->
   <link rel="preload" as="image" href="assets/v3/islands-wide.webp" media="(min-aspect-ratio: 85/100)" fetchpriority="high">
   <link rel="preload" as="image" href="assets/v3/islands-tall.webp" media="(max-aspect-ratio: 85/100)" fetchpriority="high">
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=M+PLUS+Rounded+1c:wght@700;800&family=Mitr:wght@500;600&family=Noto+Sans+JP:wght@400;600;700&family=Noto+Sans+Thai:wght@400;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=Inter:wght@400;600;700&family=M+PLUS+Rounded+1c:wght@700;800&family=Mitr:wght@500;600&family=Noto+Sans+Thai:wght@400;600;700&family=Zen+Maru+Gothic:wght@500;700;900&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/cloth.css">
 </head>
 <body>
   <!-- ฉากเกาะลอยฟ้า (ตกแต่ง + คลิกได้ · ทุกอย่างเปิดได้จากปุ่ม HTML ด้วย) -->
   <div id="stage" aria-hidden="true">
     <img id="poster" alt="" draggable="false">
     <canvas id="scene"></canvas>
-    <canvas id="fx"></canvas>
   </div>
 
   <!-- แถบบน -->
   <header id="hud">
-    <button id="home-btn" type="button"><strong id="brand-name"></strong><small id="brand-tag"></small></button>
-    <div id="progress" role="status"></div>
     <span class="grow"></span>
-    <button id="menu-btn" type="button" aria-haspopup="dialog" aria-expanded="false"><span aria-hidden="true"></span><span id="menu-text"></span></button>
+    <button id="home-btn" type="button"></button>
+    <button id="menu-btn" type="button" aria-haspopup="dialog" aria-expanded="false"><span aria-hidden="true"></span></button>
     <div id="lang-seg" role="group"></div>
     <button id="mute-btn" type="button"></button>
     <button id="resume-btn" type="button"></button>
@@ -72,6 +70,7 @@
       <p id="intro-tagline"></p>
       <p id="intro-role"></p>
       <p id="intro-pair"></p>
+      <dl id="intro-stats"></dl>
       <div id="intro-actions">
         <button id="press-start" type="button" class="btn-primary"><span class="btn-main"></span><span class="btn-sub"></span></button>
         <button id="title-resume" type="button" class="btn-secondary"><span class="btn-main"></span><span class="btn-sub"></span></button>
@@ -81,8 +80,13 @@
   </main>
 
   <!-- ชื่อกลางเมฆ ระหว่างรอฉาก · ลูกโป่งคำพูดของกระติ๊บ (ลอยตามตัวในฉาก) -->
-  <div id="cloud-title" aria-hidden="true"><b>NIPITH</b><b>WONGSIRIKUL</b><i></i></div>
+  <div id="cloud-title" aria-hidden="true"><b>NIPITH</b><b>WONGSIRIKUL</b><i></i><span id="tap-start"></span></div>
   <p id="bubble" role="status"></p>
+  <!-- ชาวบ้านพูด (main.js talk) · สอนใช้ครั้งแรก (coach.js) -->
+  <div id="talk" role="status"><b></b><p></p></div>
+  <div id="coach" class="hidden" role="group" aria-live="polite"></div>
+  <!-- ป้ายผ้าเหนือวัตถุในฉาก: เปลี่ยนตามสไลด์/หน้าที่กำลังดู -->
+  <div id="show" aria-hidden="true"><div><img alt=""><b></b><small></small></div></div>
 
   <!-- ป้ายชื่อเกาะ/วัตถุ (labels.js) · แถบล่างตอนโฟกัสเกาะ -->
   <nav id="labels"></nav>

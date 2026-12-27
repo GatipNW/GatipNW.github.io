@@ -53,7 +53,7 @@ class CDP:
         r = self.send('Runtime.evaluate', expression=expr, returnByValue=True,
                       awaitPromise=awaitp, userGesture=True)
         if 'exceptionDetails' in r:
-            raise RuntimeError(r['exceptionDetails'].get('text') or str(r['exceptionDetails']))
+            raise RuntimeError(r['exceptionDetails'].get('exception', {}).get('description') or str(r['exceptionDetails']))
         return r.get('result', {}).get('value')
 
     def shot(self, name):

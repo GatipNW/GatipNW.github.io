@@ -10,6 +10,7 @@ import v3
 OUT = os.path.join(ROOT, '.github', 'media')
 what = sys.argv[1:] or ['stills', 'clip']
 p = v3.Page(); c = p.c
+p.go('lang=en'); p.js("localStorage.setItem('tour','done')")   # ไม่ให้กล่องสอนใช้โผล่ในภาพ
 
 # แท็บหลุดไปข้างหลัง = เว็บหยุดวาดเอง → ดึงกลับมาข้างหน้าตลอดที่รอ (อย่ารันสองตัวพร้อมกัน จะแย่งกัน)
 def hold(sec):

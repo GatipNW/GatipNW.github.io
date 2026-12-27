@@ -9,7 +9,7 @@ import { icon, plain } from './icons.js';
 const $ = (id) => document.getElementById(id);
 
 export class Hero {
-  constructor({ onExplore, onResume, onFullFx, reducedByOS }) {
+  constructor({ onExplore, onResume }) {
     this.root = $('hero');
     this.explore = $('press-start');
     this.resume = $('title-resume');
@@ -23,6 +23,7 @@ export class Hero {
       $('intro-logo').append(row, ' ');
     }
     $('intro-tagline').textContent = BRAND.tagline;
+    const kana = document.createElement('p'); kana.className = 'kana'; kana.lang = 'ja'; kana.textContent = BRAND.kana; $('intro-logo').after(kana);
 
     this.langBtns = BRAND.langs.map((l) => {
       const b = document.createElement('button');
@@ -37,22 +38,11 @@ export class Hero {
     this.explore.addEventListener('click', () => {
       audio.ensure();      // ★ user gesture แรก — ปลุก AudioContext ตรงนี้ (ห้ามตัด)
       audio.startBgm();
-      audio.play('sparkle');
+      audio.play('click');
       onExplore();
     });
     this.resume.addEventListener('click', () => { audio.play('click'); onResume(); });
 
-    // เครื่องที่ปิดแอนิเมชันไว้ (reduce motion) — ให้เลือกเปิดเอฟเฟกต์เต็มเองได้
-    if (reducedByOS) {
-      const fx = document.createElement('button');
-      fx.id = 'fx-btn';
-      fx.type = 'button';
-      fx.textContent = BRAND.fullFx;
-      const sync = () => fx.setAttribute('aria-pressed', String(document.documentElement.classList.contains('fx-full')));
-      fx.addEventListener('click', () => { onFullFx(); sync(); audio.play('blip'); });
-      sync();
-      this.pick.after(fx);
-    }
     // ม่านแสงบนมือถือสูงตามข้อความจริง (แต่ละภาษาตัดบรรทัดไม่เท่ากัน)
     new ResizeObserver(([e]) => this.root.style.setProperty('--hero-h', `${Math.ceil(e.contentRect.height)}px`)).observe($('hero-card'));
     i18n.onChange(() => this.render());
@@ -68,6 +58,10 @@ export class Hero {
       return i ? [' ', s] : [s];
     }));
     $('intro-pair').textContent = i18n.t('intro.pair');
+    $('intro-stats').replaceChildren(...i18n.t('intro.stats').map(([v, l]) => {   // ตัวเลขเด็ดเห็นตั้งแต่จอแรก
+      const d = document.createElement('div'), a = document.createElement('dt'), b = document.createElement('dd');
+      a.textContent = l; b.textContent = v; d.append(a, b); return d;
+    }));
     this.pick.setAttribute('aria-label', i18n.t('intro.langHead'));
     for (const [btn, a, b] of [[this.explore, 'explore', 'exploreSub'], [this.resume, 'resume', 'resumeSub']]) {
       btn.querySelector('.btn-main').textContent = plain(i18n.t(`intro.${a}`));

@@ -3,7 +3,8 @@
 // ★ 2026-09-13 ลำดับความสำคัญ (บรีฟฉบับรวม):
 //   1) ภาษาที่ระบุใน URL  ?lang=th|en|ja  (นามบัตร/ลิงก์ที่ส่งให้คนญี่ปุ่นใส่ ?lang=ja ได้)
 //   2) ภาษาที่ผู้ใช้เคยเลือก (localStorage — ถ้าใช้ไม่ได้ก็ข้าม ไม่พัง)
-//   3) English (ผู้เข้าชมใหม่ = อังกฤษเสมอ ไม่เดาจาก navigator.language แล้ว)
+//   3) ภาษาของเครื่อง/เบราว์เซอร์ (เจ้าของสั่ง 2026-12-27) — ตัวแรกในลิสต์ที่เรามี
+//   4) English
 // ============================================
 
 import { STRINGS } from './data/content.js';
@@ -24,9 +25,11 @@ function fromStorage() {
   } catch { return null; } // private mode / storage ถูกบล็อก → ข้าม
 }
 
+const fromDevice = () => (navigator.languages || [navigator.language]).map((l) => String(l).slice(0, 2).toLowerCase()).find((l) => STRINGS[l]) || null;
+
 class I18n {
   constructor() {
-    this.lang = fromUrl() || fromStorage() || 'en';
+    this.lang = fromUrl() || fromStorage() || fromDevice() || 'en';
     this.listeners = [];
     this._cache = new Map();
   }
@@ -40,7 +43,7 @@ class I18n {
     try {
       const u = new URL(location.href);
       u.searchParams.set('lang', lang);
-      history.replaceState(null, '', u);
+      history.replaceState(history.state, '', u);
     } catch { /* ignore */ }
     this.listeners.forEach((cb) => cb(lang));
   }

@@ -126,7 +126,7 @@ JOBS = [
     # (ชนิด, ไฟล์ต้นทาง, ไฟล์ปลายทาง) — ★ ปลายทางเป็น .webp ทั้งหมด (2026-07-20 รอบ 5)
     #   kind 'logo' อ่านจาก assets/showcase/logos/ (ชุดมาตรฐานพื้นโปร่งใส)
     # คลิป YouTube ที่ใช้ใน panel (thumbnail ในเครื่อง — แตะแล้วค่อยสร้าง iframe)
-    ('cover', 'yt-8vhh2Yo2yBQ.jpg', 'yt-8vhh2Yo2yBQ.webp'),
+    ('cover', 'yt-7DFTI1vG7EM.jpg', 'yt-7DFTI1vG7EM.webp'),
     ('cover', 'yt-8VmGQ52IpFo.jpg', 'yts-8VmGQ52IpFo.webp'),
     ('cover', 'yt-tiOiohuE8Os.jpg', 'yts-tiOiohuE8Os.webp'),
     ('cover', 'yt-BwjusMBK0ps.jpg', 'yt-BwjusMBK0ps.webp'),
@@ -164,7 +164,6 @@ JOBS = [
     ('logo', 'tni.webp', 'tni.webp'),
     ('logo', 'consolehub.webp', 'net-consolehub.webp'),
     ('logo', 'kadokawa.webp', 'net-kadokawa.webp'),
-    ('logo', 'pasona.webp', 'pasona.webp'),
     ('logo', 'accenture.webp', 'accenture.webp'),
     ('logo', 'firstpagepro.webp', 'firstpagepro.webp'),
     ('logo', 'digitalhearts.webp', 'dh.webp'),

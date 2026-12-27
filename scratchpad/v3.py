@@ -61,7 +61,7 @@ class Page:
     def close(self): drive.stop(self.proc, self.c)
 
 def content(p):
-    """11 วัตถุ × 3 ภาษา ทุกแท็บ + Resume 14 หัวข้อ + ปก 18+ ต้องไม่โหลดเอง"""
+    """12 วัตถุ × 3 ภาษา ทุกแท็บ + Resume 15 หัวข้อ + ปก 18+ ต้องไม่โหลดเอง"""
     p.size(1280, 800); p.go('gl=0&lang=th')
     mature = p.js("import('/js/data/content.js').then(m=>{window.__M=m;return m.GAMES.filter(g=>g.mature).length})", awaitp=True)
     p.js('__game.explore()')
@@ -74,7 +74,7 @@ def content(p):
           return JSON.stringify({out,res,lang:document.documentElement.lang,url:location.search})})()""" % l, awaitp=True))
         for i, k, t, n, junk, tabs, isl in r['out']:
             check(t and n > 60 and not junk and tabs and isl, f'{l} {i}#{k} title={t!r} len={n} junk={junk} tabs={tabs}')
-        check(r['res'] == 14, f'{l} resume sections {r["res"]}')
+        check(r['res'] == 15, f'{l} resume sections {r["res"]}')
         check(r['lang'] == l and f'lang={l}' in r['url'], f'{l} lang attr/url')
         print(f'  {l}: {len(r["out"])} chapters, resume {r["res"]} sections')
     leak = p.js("__M.GAMES.filter(g=>g.mature&&performance.getEntriesByType('resource').some(e=>e.name.includes(g.img))).length")
@@ -95,24 +95,27 @@ def inputs(p):
     p.click(*json.loads(r)); time.sleep(0.2)
     check(p.js('__game.inGame'), 'Explore enters the world'); p.settle()
     at = lambda e: json.loads(p.js(f'JSON.stringify(__game.scene.screen({e}))'))[:2]
-    for i, isl in enumerate(json.loads(p.js("JSON.stringify(__game.islands.map(i=>[i.id,i.r]))"))):
-        pt = json.loads(p.js(FIND % f"h&&h.island==='{isl[0]}'"))
+    for i, isl in enumerate(json.loads(p.js("JSON.stringify(__game.lands.map(i=>[i.id,i.island]))"))):
+        time.sleep(0.5); p.c.send('Page.bringToFront'); time.sleep(0.1)   # รอป้ายเลื่อนเข้าที่ก่อนหาจุดคลิก
+        pt = json.loads(p.js(FIND % f"h&&h.land==='{isl[0]}'"))
         if not check(pt, f'{isl[0]} has a visible clickable spot'): continue
         p.click(*pt); time.sleep(0.05)
-        check(p.js('__game.focus') == isl[0], f'click island {isl[0]} → {p.js("__game.focus")}')
-        for o in json.loads(p.js(f"JSON.stringify(__game.objects.filter(o=>o.island==='{isl[0]}').map(o=>[o.id,o.box[1]]))")):
+        check(p.js('__game.focus') == isl[1], f'click island {isl[0]} → {p.js("__game.focus")}')
+        for o in json.loads(p.js(f"JSON.stringify(__game.objects.filter(o=>o.land==='{isl[0]}').map(o=>[o.id,o.box[1]]))")):
             if p.js('__game.panels.isOpen'): p.key('Escape'); time.sleep(0.05)
-            if isl[0] == 'home':   # คลิกเกาะ = เปิดการ์ดเลย ครบ 11 → การ์ดปิดท้ายขึ้น · ห้ามโดนแถบล่างทับ
-                check(not p.js("document.getElementById('cta').classList.contains('hidden')"), 'closing card shown after 11/11')
+            if isl[0] == 'home':   # คลิกเกาะ = เปิดการ์ดเลย ครบ 12 → การ์ดปิดท้ายขึ้น · ห้ามโดนแถบล่างทับ
+                check(not p.js("document.getElementById('cta').classList.contains('hidden')"), 'closing card shown after 12/12')
                 gap = p.js("document.getElementById('dock').getBoundingClientRect().top-document.getElementById('cta').getBoundingClientRect().bottom"); check(gap >= 0, f'closing card overlaps the nav by {-gap}')
                 p.key('Escape'); check(p.js("document.getElementById('cta').classList.contains('hidden')"), 'Esc closes the closing card')
             p.settle()
             x, y = at(f"(b=>[b[0],b[1]+{o[1] * 0.45},b[2]])(__game.scene.objectBase(__game.objects.find(o=>o.id==='{o[0]}')))")
+            for dx in (0, -45, 45, -80, 80):   # ตัวละครยืนหน้าวัตถุ = คลิกแล้วคุย (ถูกแล้ว) → หาจุดที่เห็นวัตถุจริง
+                if p.js(f"(h=>h&&h.object==='{o[0]}'&&!__game.scene.pickVillager({x + dx},{y},h))(__game.scene.pick({x + dx},{y},__game.focus))"): x += dx; break
             p.click(x, y); time.sleep(0.05)
             check(p.js('__game.panels.openId') == o[0], f'click object {o[0]} → {p.js("__game.panels.openId")}')
-        p.key('Escape'); time.sleep(0.05); check(not p.js('__game.panels.isOpen') and p.js('__game.focus') == isl[0], f'{isl[0]}: first Esc closes only the card')
+        p.key('Escape'); time.sleep(0.05); check(not p.js('__game.panels.isOpen') and p.js('__game.focus') == isl[1], f'{isl[0]}: first Esc closes only the card')
         p.key('Escape'); time.sleep(0.05); check(p.js('__game.focus') is None, f'{isl[0]}: second Esc returns to all'); p.settle()
-    check(p.js('__game.seen.size') == 11, 'progress 11/11')
+    check(p.js('__game.seen.size') == 12, 'progress 12/12')
     p.mouse('mouseMoved', 640, 560); p.mouse('mousePressed', 640, 560)   # บนฉาก — ห้ามตกบนแถบนำทาง
     for x in range(640, 340, -60): p.mouse('mouseMoved', x, 560)
     p.mouse('mouseReleased', 340, 560); d = p.js('__game.scene.cam.yawT')
@@ -122,18 +125,21 @@ def inputs(p):
     # หมุน 360°: ปุ่ม/คีย์/ลากวนครบรอบ · ทุกมุมเกาะที่ดูอยู่ต้องอยู่ในจอและไม่มีเกาะอื่นบัง
     p.js("__game.focusIsland('home',{open:false})"); p.settle()
     for n in range(8):
-        p.js("document.getElementById('spin-r').click()"); p.settle(); time.sleep(0.5)
-        r = json.loads(p.js("""JSON.stringify((s=>{const i=__game.islands.findIndex(x=>x.id==='home'),c=s.islandPos(i),q=s.screen([c[0],c[1]+.1,c[2]]),h=s.pick(q[0],q[1],'home');return [q[0],q[1],h&&h.island,s.cam.yaw]})(__game.scene))"""))
+        p.js("document.getElementById('spin-r').click()"); p.settle()
+        for _ in range(20):   # รอเกาะที่บังจมจนสุด (นานสุด 3 วิ) · แท็บหลุดไปข้างหลัง = เว็บหยุดวาด
+            time.sleep(0.15); p.c.send('Page.bringToFront')
+            r = json.loads(p.js("""JSON.stringify((s=>{const i=__game.lands.findIndex(x=>x.id==='home'),c=s.islandPos(i),q=s.screen([c[0],c[1]+.1,c[2]]),h=s.pick(q[0],q[1],'home');return [q[0],q[1],h&&h.island,s.cam.yaw]})(__game.scene))"""))
+            if _ > 1 and r[2] == 'home': break
         check(0 < r[0] < 1280 and 60 < r[1] < 800 and r[2] == 'home', f'360 step {n + 1}: {r}')
     check(abs(p.js('__game.scene.cam.yawT') - 6.283) < 0.02, 'eight turns = full circle')
     p.key('KeyQ'); check(p.js('__game.scene.cam.yawT') < 6, 'Q rotates back')
     z = p.js('__game.scene.cam.zoomT'); p.c.send('Page.bringToFront'); time.sleep(0.1); p.c.send('Input.dispatchMouseEvent', type='mouseWheel', x=640, y=300, deltaX=0, deltaY=-120); time.sleep(0.1); check(p.js('__game.scene.cam.zoomT') < z, 'wheel zooms in')
     # ชาวบ้าน: เดินจริง ไม่ทะลุวัตถุ/ไม่ตกเกาะ · คลิกแล้วโบกมือ
-    r = json.loads(p.js("""JSON.stringify((v=>{const st=v.isl.map(g=>g.list.map(o=>[o.x,o.z]));let bad=0,waves=0;for(let t=0;t<3600;t++){v.step(1/30,0);for(const g of v.isl)for(const o of g.list){if(o.state==='wave')waves++;if(!o.post&&!v.free(g.isl,g.i,o.x,o.z))bad++}}
-      return [bad,waves,v.isl.map((g,i)=>g.list.filter((o,n)=>!o.post&&Math.hypot(o.x-st[i][n][0],o.z-st[i][n][1])>.5).length)]})(__game.scene.vil))"""))
+    r = json.loads(p.js("""JSON.stringify((v=>{const st=v.isl.map(g=>g.list.map(o=>[o.x,o.z]));let bad=0,waves=0;const far=new Map();for(let t=0;t<3600;t++){v.step(1/30,0);for(const g of v.isl)for(const o of g.list){if(o.state==='wave')waves++;const q=st[g.i??v.isl.indexOf(g)][g.list.indexOf(o)];far.set(o,Math.max(far.get(o)||0,Math.hypot(o.x-q[0],o.z-q[1])));if(!o.post&&!v.free(g.isl,g.i,o.x,o.z))bad++}}
+      return [bad,waves,v.isl.map((g,i)=>g.list.some(o=>!o.post)?g.list.filter((o)=>!o.post&&far.get(o)>.5).length:1)]})(__game.scene.vil))"""))
     check(r[0] == 0 and r[1] > 100 and min(r[2]) >= 1, f'villagers walk freely: bad/waves/moved={r}'); print('  villagers bad/waves/moved', r)
     p.js("__game.focusIsland('arcade',{open:false})"); p.settle()
-    s = json.loads(p.js("""JSON.stringify((s=>{const c=s.islandPos(0);for(let n=0;n<4;n++){const v=s.vil.isl[0].list[n];v.state='wait';v.left=9;v.hop=9;const q=s.cam.project([c[0]+v.x,c[1]+v.y+.75,c[2]+v.z]),h=s.pick(q[0],q[1],'arcade');if(!h?.object&&document.elementFromPoint(q[0],q[1]).id==='stage')return [q[0],q[1]]}return null})(__game.scene))"""))
+    s = json.loads(p.js("""JSON.stringify((s=>{const c=s.islandPos(0);for(const v of s.vil.isl[0].list){v.state='wait';v.left=9;v.hop=9;const q=s.cam.project([c[0]+v.x,c[1]+v.y+.75,c[2]+v.z]),h=s.pick(q[0],q[1],'arcade');if(!h?.object&&document.elementFromPoint(q[0],q[1]).id==='stage')return [q[0],q[1]]}return null})(__game.scene))"""))
     if s:
         p.click(*s); time.sleep(0.05); check(p.js("__game.scene.vil.isl[0].list.some(v=>v.state==='wave')&&__game.focus==='arcade'&&!__game.panels.isOpen"), 'clicking a villager makes them wave')
     # แถบนำทาง: คลิกเดียวถึงทุกเกาะ · การ์ดเปิดอยู่ก็ข้ามได้ · แผนที่ = กลับภาพรวม
@@ -146,22 +152,22 @@ def inputs(p):
     check(p.js('__game.scene.stats.frames') - n <= 1, 'scene stops drawing behind Resume')
     p.key('Escape')
     # เปิดการ์ดข้ามเกาะทั้งที่การ์ดเดิมยังเปิด: กล้อง + กระติ๊บต้องตามไปจริง · ลูกโป่งต้องเป็นของวัตถุใหม่
-    for o, isl in (('book-events', 'festival'), ('book-lang', 'library'), ('reception', 'home')):
+    for o, isl in (('book-events', 'festival'), ('book-lang', p.js("__game.objects.find(o=>o.id==='book-lang').land")), ('market', 'market'), ('reception', 'home')):
         p.js(f"__game.open('{o}')"); p.c.send('Page.bringToFront')
         for _ in range(40):
             time.sleep(0.1); p.c.send('Page.bringToFront')   # เทสคู่กันแย่ง foreground → เว็บหยุดวาด (ตั้งใจ)
             if p.js('!__game.scene.cam.tw&&!__game.scene.kr.jump'): break
-        d = p.js(f"(()=>{{const i=__game.islands.findIndex(x=>x.id==='{isl}'),q=__game.scene.islandPos(i),k=__game.scene.kr.pos,t=__game.scene.cam.v.ta;return Math.max(Math.hypot(k[0]-q[0],k[2]-q[2]),Math.hypot(t[0]-q[0],t[2]-q[2]))}})()")
+        d = p.js(f"(()=>{{const i=__game.lands.findIndex(x=>x.id==='{isl}'),q=__game.scene.islandPos(i),k=__game.scene.kr.pos,t=__game.scene.cam.v.ta;return Math.max(Math.hypot(k[0]-q[0],k[2]-q[2]),Math.hypot(t[0]-q[0],t[2]-q[2]))}})()")
         info = p.js("JSON.stringify([document.hidden,__game.scene.stats.frames,__game.scene.cam.tw&&__game.scene.cam.tw.t,__game.scene.kr.jump&&__game.scene.kr.jump.t,Math.round(__game.scene.stats.ms)])")
         check(d < 4, f'{o}: camera and mascot reach {isl} (off by {d:.1f}) hidden/frames/tween/jump/ms={info}')
         check(p.js("document.getElementById('bubble').classList.contains('on')"), f'{o}: mascot speaks')
     p.js('__game.panels.close()')
     # ปุ่ม › พาไล่ครบทุกหน้า ทุกตู้บนเกาะ แล้วปิดเอง
     p.js("__game.open('cab-sticky')"); path = []
-    for _ in range(20):
+    for _ in range(60):
         if not p.js('__game.panels.isOpen'): break
         path.append(p.js('__game.panels.openId')); p.js("document.getElementById('page-next').click()")
-    check(list(dict.fromkeys(path)) == ['cab-sticky', 'cab-dh', 'cab-free', 'cab-next'] and not p.js('__game.panels.isOpen'), f'next button walks the island: {path}')
+    check(list(dict.fromkeys(path)) == p.js("__game.islands.flatMap(i=>__game.objects.filter(o=>o.island===i.id)).map(o=>o.id)") and not p.js('__game.panels.isOpen'), f'next button walks every island: {path}')
     p.js('__game.goHero()'); time.sleep(0.1); check(p.js('__game.mode') == 'hero', 'home button returns to front page')
     p.errors()
 
@@ -183,10 +189,10 @@ def layout(p):
             check(fit <= 1, f'{tag} hero card scrolls by {fit}')
             p.js("__game.explore()"); time.sleep(0.35)
             check(not (x := p.js(OVER % '#hud button, .lbl.on, #hint')), f'{tag} world: {x}')
-            for isl in ('arcade', 'library'):
+            for isl in ('arcade', 'market', 'library'):
                 p.js(f"__game.focusIsland('{isl}')"); time.sleep(0.06)
                 check(not (x := p.js(OVER % '.lbl.on, #dock-bar, #dock button, #hud button')), f'{tag} {isl}: {x}')
-            p.js("__game.open('book-content')"); time.sleep(0.1)
+            p.js("__game.open('market')"); time.sleep(0.1)
             for _ in range(40):   # รอการ์ดเด้งจบจริง (เครื่องช้า = เวลาตายตัววัดได้กลางอนิเมชัน) · ค้างเกิน 4 วิ = ตก
                 p.c.send('Page.bringToFront')
                 if p.js("!document.getElementById('panel').getAnimations({subtree:true}).some(a=>a.playState==='running'&&a.effect.getComputedTiming().iterations!==Infinity)"): break
@@ -196,7 +202,7 @@ def layout(p):
             wide = p.js("(()=>{const b=document.getElementById('panel-scroll');return b.scrollWidth-b.clientWidth})()"); check(wide <= 1, f'{tag} panel content wider by {wide}')
             small = p.js("[...document.querySelectorAll('#panel button,#panel a,#hud button')].filter(e=>{const r=e.getBoundingClientRect();return r.width&&!e.matches('.car-dot,.gthumb')&&r.height<32}).map(e=>e.textContent||e.className).join('|')")
             check(not small, f'{tag} small targets: {small}')
-            fs = p.js("parseFloat(getComputedStyle(document.querySelector('#panel-body .bullets li')).fontSize)"); check(fs >= 16, f'{tag} body font {fs}')
+            fs = p.js("parseFloat(getComputedStyle(document.querySelector('#panel-body .chapter-sub')).fontSize)"); check(fs >= 16, f'{tag} body font {fs}')
             p.js("__game.panels.close();document.getElementById('menu-btn').click()"); time.sleep(0.05)
             check(not (x := p.js(OVER % '#menu-box, #menu-close')), f'{tag} menu: {x}')
         p.errors(); print(f'  {w}x{h}', 'ok' if len(bad) == n0 else 'FAIL')
@@ -215,6 +221,7 @@ def access(p):
     p.js("document.getElementById('title-resume').focus()"); p.key('Enter'); time.sleep(0.1)
     check(p.js('__game.resume.isOpen'), 'Enter opens Resume'); check(not (x := p.js(CONTRAST % '#resume-box')), 'contrast resume: ' + str(x))
     p.key('Tab', True); check(p.js("document.getElementById('resume-mode').contains(document.activeElement)"), 'resume focus trap')
+    time.sleep(0.6)   # กันดับเบิลคลิก: ปุ่มภาษาไม่รับคลิกช่วงแรกหลังเปิด Resume (openedAt)
     r = json.loads(p.js("JSON.stringify((r=>[r.x+r.width/2,r.y+r.height/2])(document.querySelector('#lang-seg [data-lang=ja]').getBoundingClientRect()))")); p.click(*r); time.sleep(0.05)
     check(p.js("document.documentElement.lang==='ja'&&__game.resume.isOpen&&/職務/.test(document.getElementById('resume-box').textContent)"), 'language switch while resume is open')
     p.click(r[0] - 42, r[1]); p.js("document.getElementById('resume-close').focus()")
@@ -222,13 +229,13 @@ def access(p):
     check(not (x := p.js(CONTRAST % '#hero-card')), 'contrast hero: ' + str(x))
     p.js("document.getElementById('press-start').focus()"); p.key('Enter'); time.sleep(0.1); check(p.js('__game.inGame'), 'Enter on Explore')
     seen = set()
-    for _ in range(24): p.key('Tab'); seen.add(p.js(act))
-    check({'arcade', 'festival', 'library', 'studio', 'home', 'menu-btn', 'resume-btn'} <= seen, f'Tab reaches everything: {seen}')
-    p.js("document.querySelector('.lbl[data-id=library]').focus()"); p.key('Enter'); check(p.js(act) == 'book-journey', 'island → first object: ' + p.js(act))
-    p.key('Enter'); time.sleep(0.05); check(p.js('__game.panels.openId') == 'book-journey', 'Enter opens the card')
+    for _ in range(26): p.key('Tab'); seen.add(p.js(act))
+    check({'arcade', 'market', 'festival', 'library', 'studio', 'home', 'menu-btn', 'resume-btn', 'words', 'quest'} <= seen, f'Tab reaches everything: {seen}')
+    p.js("document.querySelector('.lbl[data-id=words]').focus()"); p.key('Enter'); check(p.js(act) == 'book-lang', 'island → first object: ' + p.js(act))
+    p.key('Enter'); time.sleep(0.05); check(p.js('__game.panels.openId') == 'book-lang', 'Enter opens the card')
     p.key('Tab', True); check(p.js("document.getElementById('panel').contains(document.activeElement)"), 'panel focus trap')
-    p.key('Escape'); time.sleep(0.05); check(p.js(act) == 'book-journey', 'panel returns focus: ' + p.js(act))
-    p.key('Escape'); check(p.js(act) == 'library', 'back to island label: ' + p.js(act))
+    p.key('Escape'); time.sleep(0.05); check(p.js(act) == 'book-lang', 'panel returns focus: ' + p.js(act))
+    p.key('Escape'); check(p.js(act) == 'words', 'back to island label: ' + p.js(act))
     p.key('KeyM'); check(p.js("document.getElementById('menu').contains(document.activeElement)"), 'M opens menu'); check(not (x := p.js(CONTRAST % '#menu-box')), 'contrast menu: ' + str(x))
     p.key('Escape'); check(p.js(act) == 'menu-btn', 'menu returns focus'); p.js("document.querySelector('.menu-item')||0")
     for o in json.loads(p.js('JSON.stringify(__game.objects.map(o=>[o.id,o.chapters.length]))')):
@@ -241,13 +248,15 @@ def access(p):
     p.key('Escape'); check(p.js('__game.panels.isOpen') and p.js(act) == 'card-fig', 'Esc closes only the lightbox'); p.key('Escape')
     noname = p.js("[...document.querySelectorAll('button,a')].filter(e=>!(e.textContent.trim()||e.getAttribute('aria-label'))).map(e=>e.id||e.className).join()"); check(not noname, 'unnamed controls: ' + str(noname))
     # ภาพนิ่ง: คลิกบนภาพต้องโดนเกาะเหมือนโหมดสด
-    p.js('__game.goAll()'); time.sleep(0.05)
-    x, y = json.loads(p.js("JSON.stringify(__game.scene.screen((q=>[q[0],q[1],q[2]+2.6])(__game.scene.islandPos(3))))")); p.click(x, y); check(p.js('__game.focus') == 'studio', 'static mode: click island')
+    p.js('__game.goAll()'); p.settle()
+    x, y = json.loads(p.js("JSON.stringify(__game.scene.screen((q=>[q[0],q[1],q[2]+2.6])(__game.scene.islandPos(__game.lands.findIndex(x=>x.id==='studio')))))")); p.js("document.getElementById('cta-close').click()"); time.sleep(.4); top = p.js(f'(e=>e&&(e.id||e.className))(document.elementFromPoint({x},{y}))'); p.click(x, y); check(p.js('__game.focus') == 'studio', f'static mode: click island (on top: {top}, focus {p.js("__game.focus")})')
     check(p.js("document.getElementById('poster').naturalWidth") > 0, 'poster loaded'); p.errors()
     p.c.send('Emulation.setEmulatedMedia', media='print'); check(p.js("getComputedStyle(document.getElementById('resume-mode')).display==='block'&&getComputedStyle(document.getElementById('hud')).display==='none'"), 'print shows resume only'); p.c.send('Emulation.setEmulatedMedia', media='')
-    p.reduce(True); p.go('lang=en&scale=0.5', live=True); time.sleep(1.2)
+    p.reduce(True); p.go('lang=en&scale=0.5', live=True); time.sleep(0.6)
+    n = p.js('__game.scene.stats.frames'); time.sleep(0.4); check(p.js('__game.scene.stats.frames') > n + 5, 'full FX is the default even with OS reduced motion')
+    check(p.js("!document.getElementById('fx-btn')"), 'no FULL FX button'); p.go('lang=en&scale=0.5&fx=0', live=True); time.sleep(1.2)
     n = p.js('__game.scene.stats.frames'); time.sleep(0.5); check(p.js('__game.scene.stats.frames') == n, 'reduced motion: scene is still')
-    p.js("document.getElementById('fx-btn').click()"); time.sleep(0.4); check(p.js('__game.scene.stats.frames') > n + 5, 'FULL FX turns motion on'); p.js("localStorage.removeItem('fx')"); p.reduce(False); p.errors()
+    p.reduce(False); p.errors()
 
 def nogpu(p):
     """เครื่องไม่มีการ์ดจอ: ต้องถอยเป็นภาพนิ่งเอง ใช้งานได้ปกติ · + น้ำหนักหน้าแรก"""
@@ -283,9 +292,13 @@ def intro(p):
     print('  timeline ms', t)
     check('end' in t, f'intro finishes by itself: {t}'); check(t.get('open', 9e9) < 5000, f'clouds open quickly: {t}')
     check(p.js("Math.min(...__game.scene.rise)") == 0 and p.js('__game.scene.kr.island') == 'home', 'islands and mascot in place')
-    load('scale=0.6'); time.sleep(0.3); p.click(640, 60); time.sleep(0.4)
+    load('scale=0.6'); time.sleep(0.3); p.click(640, 60)   # แตะ 1 = เริ่ม (เสียง+เมฆแตก) · แตะ 2 = ข้าม
+    for _ in range(60):
+        if p.js("(__game.scene.intro||{}).phase!=='wait'"): break
+        time.sleep(0.05); p.c.send('Page.bringToFront')
+    n = json.loads(p.js(ST)); check(n[0] < 5000, f'first click opens the clouds: {n}'); p.click(640, 60); time.sleep(0.4)
     check(p.js("!document.documentElement.classList.contains('intro')"), 'a click skips the intro')
-    p.reduce(True); load('scale=0.6'); time.sleep(0.5); check(p.js("!__game.scene.intro&&!document.documentElement.classList.contains('intro')"), 'reduced motion: no intro')
+    p.reduce(True); load('scale=0.6&fx=0'); time.sleep(0.5); check(p.js("!__game.scene.intro&&!document.documentElement.classList.contains('intro')"), 'effects off: no intro')
     p.reduce(False); p.errors()
 
 SUITES = {'intro': intro, 'content': content, 'input': inputs, 'layout': layout, 'access': access, 'nogpu': nogpu}   # nogpu ต้องอยู่ท้ายสุด (ปิดเบราว์เซอร์ตัวหลัก)

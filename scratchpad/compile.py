@@ -2,7 +2,7 @@
 import sys, os
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import v3, json
-ks = sys.argv[1] if len(sys.argv) > 1 else '0,1,2,3,4,5,6'
+ks = sys.argv[1] if len(sys.argv) > 1 else '0,1,2,3,4,5,6,7,20,21,22'
 f = sys.argv[2] if len(sys.argv) > 2 else 'js/scene/islands.frag.js'
 subs = [a.split('=>', 1) for a in sys.argv[3:]]
 p = v3.Page()

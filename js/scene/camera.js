@@ -1,6 +1,6 @@
 // ============================================
 // camera.js — กล้องของฉากเกาะ: จัดเฟรมให้พอดีพื้นที่ว่างเอง · tween · หมุนรอบ 360° · ซูม · project/ray
-//   ★ สูตร basis (ww/uu/vv) ต้องเหมือนใน main() ของ islands.frag.js เป๊ะ — ป้าย HTML กับการคลิกพึ่งมัน
+//   ★ สูตร basis (ww/uu/vv) ต้องเหมือนใน setCam() ของ three/render.js เป๊ะ — ป้าย HTML กับการคลิกพึ่งมัน
 //   look(view) = มองกลุ่มจุดให้พอดีกรอบ → จัดเฟรมใหม่ทุกครั้งที่หมุน เกาะจึงไม่หลุดจอไม่ว่าหันมุมไหน
 //   goTo(v)    = วางกล้องตรงๆ (ภาพนิ่ง / ถ่าย poster)
 // ============================================
@@ -24,9 +24,12 @@ export class SceneCamera {
     this.tw = null;
     this.vel = { yaw: 0, dp: 0, zoom: 0 };     // ความเร็วของสปริง (หมุนแล้วมีน้ำหนัก ไม่ใช่วิ่งเข้าหาเป้าทื่อๆ)
     this.drag = []; this.fling = 0;            // ปล่อยมือกลางการลาก = โลกหมุนต่อแล้วค่อยหยุด
+    this.held = false; this.turn = this.turnV = 0;   // กำลังลากอยู่ · กดปุ่มหมุนค้าง (rad/s)
+    this.mx = this.my = this.mxT = this.myT = 0;     // เอียงตามเมาส์นิดๆ (หน้าแรก)
+    this.sm = null;                            // เฟรมที่จัดไว้แบบหน่วง — กล่องขอบเขตเปลี่ยนมุมกะทันหันตอนหมุน ถ้าใช้ตรงๆ ภาพจะสะดุด
     this.bob = this.arc = 0; this.calm = false;   // หายใจขึ้นลง · เหวี่ยงโค้งตอนเดินทาง · reduced-motion
     globalThis.addEventListener?.('pointerup', () => {
-      const now = performance.now(), d = this.drag.filter((q) => now - q[0] < 90); this.drag.length = 0;
+      this.held = false; const now = performance.now(), d = this.drag.filter((q) => now - q[0] < 90); this.drag.length = 0;
       if (d.length > 2 && !this.calm) this.fling = clamp(d.reduce((s, q) => s + q[1], 0) / 0.09, -3.2, 3.2);
     }, { passive: true, capture: true });
     this.spinV = this.push = 0;                // ความเร็วหมุน (rad/s) · แรงถอยกล้อง 0–1
@@ -36,7 +39,7 @@ export class SceneCamera {
   setViewport(w, h) { this.w = Math.max(1, w); this.h = Math.max(1, h); this.key = ''; }
 
   // คำนวณ ro + basis จากค่าปัจจุบัน (เรียก 1 ครั้งต่อเฟรม)
-  update(v = this.v, yaw = this.sway + this.arc + this.yaw, pitch = v.pitch + this.bob) {
+  update(v = this.v, yaw = this.sway + this.arc + this.yaw + this.mx, pitch = v.pitch + this.bob + this.my) {
     const cp = Math.cos(pitch);
     this.ro = [
       v.ta[0] + v.dist * Math.sin(yaw) * cp,
@@ -100,7 +103,7 @@ export class SceneCamera {
   }
 
   goTo(v, ms, out = false) {
-    this.view = null; this.key = '';
+    this.sm = null; this.view = null; this.key = '';
     this.yaw = this.yawT = this.dp = this.dpT = 0; this.zoom = this.zoomT = 1;
     if (ms <= 0) { this.v = v; this.tw = null; this.update(); return; }
     this.tw = { a: this.v, b: v, t: 0, ms, out };
@@ -114,12 +117,20 @@ export class SceneCamera {
     this.tw = { a: from || this.v, t: 0, ms, out };
   }
 
-  orbit(dYaw, dPitch = 0) { const now = performance.now(); this.fling = 0; this.drag = this.drag.filter((q) => now - q[0] < 90); this.drag.push([now, dYaw]); this.yawT += dYaw; this.dpT = clamp(this.dpT + dPitch, -0.95, 1.1); }
-  zoomBy(k) { this.zoomT = clamp(this.zoomT * k, 0.55, 1.5); }
+  // drag = มาจากนิ้ว/เมาส์ (เก็บความเร็วไว้ไหลต่อตอนปล่อย) · ไม่ใช่ = ปุ่ม/จังหวะของฉาก ค่อยๆ เลี้ยว
+  orbit(dYaw, dPitch = 0, drag = false) {
+    this.fling = 0; this.soft = !drag;
+    if (drag) { const now = performance.now(); this.held = true; this.drag = this.drag.filter((q) => now - q[0] < 90); this.drag.push([now, dYaw]); }
+    const p = this.view?.pitch ?? this.v.pitch, lo = this.low() - p, hi = 1.42 - p, t = this.dpT + dPitch;
+    this.yawT += dYaw;
+    this.dpT = clamp(t < lo && dPitch < 0 ? this.dpT + dPitch * clamp(1 - (lo - t) * 5, 0, 1) : t > hi && dPitch > 0 ? this.dpT + dPitch * clamp(1 - (t - hi) * 5, 0, 1) : t, lo - 0.12, hi + 0.08);   // สุดทางแล้วฝืดขึ้นเรื่อยๆ ไม่ชนกำแพง
+  }
+  low() { return -Math.asin(Math.min(0.5, 15 / (this.sm?.dist || this.base?.dist || 60))); }   // เงยได้แค่กล้องยังไม่จมทะเลเมฆ
+  zoomBy(k) { this.zoomT = clamp(this.zoomT * k, this.view?.near || 0.5, this.view?.far || 1.6); }
 
   finish() {
-    this.vel.yaw = this.vel.dp = this.vel.zoom = this.fling = this.arc = 0;
-    this.yaw = this.yawT; this.dp = this.dpT; this.zoom = this.zoomT;
+    this.vel.yaw = this.vel.dp = this.vel.zoom = this.fling = this.arc = this.turnV = 0;
+    this.yaw = this.yawT; this.dp = this.dpT; this.zoom = this.zoomT; this.sm = null;
     if (this.view) { this.tw = null; this.v = this.frame(); this.update(); } else if (this.tw) this.goTo(this.tw.b, 0);
   }
 
@@ -128,25 +139,39 @@ export class SceneCamera {
     const key = `${this.yaw.toFixed(4)},${this.dp.toFixed(4)}`;
     if (key !== this.key) { this.key = key; 
       // ก้มดูจากบนหัวได้จนเกือบตั้งฉาก · เงยจากใต้เกาะได้ แต่กล้องต้องไม่จมทะเลเมฆ (y −24 ใน sky())
-      const lo = -Math.asin(Math.min(0.5, 15 / (this.base?.dist || 60)));
-      if (pitch + this.dp < lo) this.dp = this.dpT = lo - pitch;
-      const u = clamp(0.5 - (pitch + this.dp) * 2.2, 0, 1);   // ยิ่งเงยยิ่งเผื่อที่ให้ผลึกใต้เกาะ (จุดสุดท้ายของ bounds = ก้นเกาะ)
+      const at = Math.max(this.low() - 0.1, pitch + this.dp), u = clamp(0.5 - at * 2.2, 0, 1);   // ยิ่งเงยยิ่งเผื่อที่ให้ผลึกใต้เกาะ (จุดสุดท้ายของ bounds = ก้นเกาะ)
       if (deep && u) points = points.map((p, i) => (i === points.length - 1 ? [p[0], p[1] - deep * u, p[2]] : p));
-      this.base = this.fit(points, rect, Math.min(1.42, pitch + this.dp), this.yaw);
+      this.base = this.fit(points, rect, Math.min(1.5, at), this.yaw);
     }
-    return { ...this.base, dist: this.base.dist * this.zoom };
+    const m = this.sm || this.base;
+    return { ...this.base, ta: m.ta, off: m.off, dist: m.dist * this.zoom };
   }
+
+  spring(a, w, dt) {
+    const T = this[`${a}T`], d = this[a] - T, v = this.vel[a];
+    if (this.calm || (Math.abs(d) < 0.0003 && Math.abs(v) < 0.0015)) { this[a] = T; this.vel[a] = 0; return !!d; }
+    const j = v + w * d, e = Math.exp(-w * dt);
+    this[a] = T + (d + j * dt) * e; this.vel[a] = (v - w * j * dt) * e; return true;
+  }
+  get busy() { return this.held || this.fling || this.turnV || Math.abs(this.vel.yaw) > 0.03 || Math.abs(this.vel.zoom) > 0.02 || Math.abs(this.vel.dp) > 0.03; }
 
   // คืน true ถ้ากล้องยังขยับอยู่
   step(dtMs) {
     const y0 = this.yaw, dt = Math.min(0.1, dtMs / 1000);
     let moving = false;
-    if (this.fling) { this.yawT += this.fling * dt; this.fling *= Math.exp(-dt / 0.42); if (Math.abs(this.fling) < 0.02) this.fling = 0; moving = true; }
-    for (const [a, w] of [['yaw', 11], ['dp', 12], ['zoom', 10]]) {      // สปริงหน่วงวิกฤต (สูตรตรง ไม่ขึ้นกับเฟรมเรต)
-      const T = this[`${a}T`], d = this[a] - T, v = this.vel[a];
-      if (this.calm || (Math.abs(d) < 0.0004 && Math.abs(v) < 0.002)) { if (d) moving = true; this[a] = T; this.vel[a] = 0; continue; }
-      const j = v + w * d, e = Math.exp(-w * dt);
-      this[a] = T + (d + j * dt) * e; this.vel[a] = (v - w * j * dt) * e; moving = true;
+    if (this.fling) { this.yawT += this.fling * dt; this.fling *= Math.exp(-dt / 0.6); if (Math.abs(this.fling) < 0.02) this.fling = 0; moving = true; }
+    this.turnV += (this.turn - this.turnV) * (1 - Math.exp(-dt / 0.16)); if (Math.abs(this.turnV) < 0.004 && !this.turn) this.turnV = 0;
+    if (this.turnV) { this.yawT += this.turnV * dt; moving = true; }
+    const p = this.view?.pitch ?? this.v.pitch;
+    if (!this.held && this.view) { const t = clamp(this.dpT, this.low() - p, 1.42 - p); this.dpT += (t - this.dpT) * (1 - Math.exp(-dt / 0.14)); }
+    const near = 1 - Math.exp(-dt / 0.35);
+    for (const a of ['mx', 'my']) { const d = this[`${a}T`] - this[a]; if (Math.abs(d) > 0.0002) { this[a] += d * near; moving = true; } }
+    const live = this.held || this.turnV;
+    for (const [a, w] of [['yaw', live ? 26 : this.fling ? 16 : this.soft ? 5.2 : 9], ['dp', live ? 24 : 9], ['zoom', 7.5]]) {      // สปริงหน่วงวิกฤต (สูตรตรง ไม่ขึ้นกับเฟรมเรต) · ลากอยู่ = ติดมือ ปล่อยแล้ว = นุ่ม
+      const lg = a === 'zoom';                          // ซูมคิดแบบ log → เข้า/ออกเร็วเท่ากันทุกระยะ
+      if (lg) { this.zoom = Math.log(this.zoom); this.zoomT = Math.log(this.zoomT); }
+      this.spring(a, w, dt) && (moving = true);
+      if (lg) { this.zoom = Math.exp(this.zoom); this.zoomT = Math.exp(this.zoomT); }
     }
     // แรงเหวี่ยง: หมุนเร็ว = กล้องถอยเปิดมุมกว้าง แล้วดูดกลับตอนหยุด (fx.js วาดเส้นลมจาก spinV)
     const sv = (this.yaw - y0) / Math.max(0.004, dtMs / 1000);
@@ -155,7 +180,16 @@ export class SceneCamera {
     const kick = this.tw || this.calm ? 0 : Math.min(1, Math.max(0, Math.abs(this.spinV) - 0.25) / 2.6);
     this.push += (kick - this.push) * (1 - Math.exp(-dtMs / (kick > this.push ? 120 : 260)));
     if (this.push < 0.002) this.push = 0; else moving = true;
-    const b = this.view ? this.frame() : null, w = this.tw;
+    const b0 = this.view ? this.frame() : null, w = this.tw;
+    if (b0) {
+      const B = this.base, S = this.sm, k = 1 - Math.exp(-dt / 0.13);
+      if (!S || w || this.calm) this.sm = { ta: [...B.ta], off: [...B.off], dist: B.dist };
+      else {
+        const go = Math.abs(S.dist - B.dist) > 0.002 || Math.abs(S.off[0] - B.off[0]) + Math.abs(S.off[1] - B.off[1]) > 0.0003;
+        if (go) { moving = true; S.dist = Math.exp(lerp(Math.log(S.dist), Math.log(B.dist), k)); for (const n of ['ta', 'off']) S[n] = S[n].map((x, i) => lerp(x, B[n][i], k)); }
+      }
+    }
+    const b = b0 && this.frame();
     if (w) {
       w.t = Math.min(1, w.t + dtMs / w.ms);
       const e = w.out ? 1 - (1 - w.t) ** 3.4 : glide(w.t), to = b || w.b;   // out = พุ่งแรงแล้วค่อยๆ หยุด (ฉากเปิด)

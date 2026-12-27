@@ -1,10 +1,13 @@
 // ============================================
-// kratib.js — ท่าทางของกระติ๊บ 3D (รูปทรงอยู่ใน islands.frag.js)
+// kratib.js — ท่าทางของกระติ๊บ 3D (รูปทรงอยู่ใน three/lands.js)
 //   ย่อเก็บแรง → พุ่ง+ตีลังกา → ลงพื้นบี้แล้วเด้งคืน (สปริง) · อยู่เฉยก็หายใจ/กระโดดเล่น/ชะโงก/โบกมือ
 //   ★ ทุกค่าท่าทางวิ่งผ่านตัวกรอง (สปริง/หน่วง) ห้ามเซ็ตตรงๆ — เซ็ตตรง = เฟรมกระชากตอนเปลี่ยนท่า
 // ============================================
 // จุดยืนบนแต่ละเกาะ (พิกัดของเกาะ) — ต้องไม่ทับวัตถุ และชาวบ้านจะเว้นที่ตรงนี้ให้
-export const STAND = { arcade: [0, 2.7], festival: [0.2, 2.6], library: [0.1, 3.1], studio: [-1.0, 2.9], home: [0.45, 1.9] };
+export const STAND = {
+  arcade: [-1.4, 3.1], quest: [0.0, 2.75], market: [-1.55, 2.65], festival: [0.4, 3.0],
+  library: [-1.15, 3.2], words: [0.75, 2.3], studio: [-0.7, 1.85], home: [0.1, 2.4],
+};
 export const KR_SCALE = 0.8;
 const CROUCH = 190;
 const mix = (a, b, k) => a + (b - a) * k;
@@ -13,7 +16,7 @@ const TAU = Math.PI * 2;
 
 export class Kratib {
   constructor(ground) {
-    this.ground = ground;          // (islandId) → จุดยืนในโลกตอนนี้
+    this.ground = ground;          // (land id) → จุดยืนในโลกตอนนี้
     this.island = 'home';
     this.jump = null;              // { from, t(ms), air(ms), h, dir, fall }
     this.look = [0, 0]; this.want = [0, 0];

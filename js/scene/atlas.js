@@ -1,13 +1,13 @@
 // ============================================
-// atlas.js — แผ่นภาพ 1024×512 (4×2 ช่อง) วาดด้วย Canvas 2D: จอตู้เกม · โนเรน 祭 · จอเล่นคลิป · ฟองคำพูด
+// atlas.js — แผ่นภาพ 2048×1024 (4×2 ช่อง) วาดด้วย Canvas 2D: จอตู้เกม · โนเรน 祭 · จอเล่นคลิป · ฟองคำพูด
 //   เป็น "ไอคอน" ไม่ใช่ข้อความ UI จึงไม่ผ่าน i18n · ★ ห้ามใช้ปก/โลโก้เกมจริง (มีเกม 18+ และงาน NDA)
 // ============================================
 const F = "'M PLUS Rounded 1c','Mitr','Noto Sans JP','Noto Sans Thai',system-ui,sans-serif";
 
 export function drawAtlas() {
   const cv = document.createElement('canvas');
-  cv.width = 1024; cv.height = 512;
-  const g = cv.getContext('2d');
+  cv.width = 2048; cv.height = 1024;
+  const g = cv.getContext('2d'); g.scale(2, 2);      // วาดในพิกัด 1024×512 เดิม แต่ละเอียด 2 เท่า (ซูมใกล้แล้วไม่แตก)
   const cell = (i, bg, fn) => {
     g.save();
     g.translate((i % 4) * 256, Math.floor(i / 4) * 256);
