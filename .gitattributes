@@ -1,0 +1,7 @@
+# Text files are LF everywhere; stops the CRLF warnings on Windows
+* text=auto eol=lf
+*.webp binary
+*.png binary
+*.jpg binary
+*.pdf binary
+*.mp3 binary

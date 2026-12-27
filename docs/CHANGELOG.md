@@ -6,6 +6,7 @@ All notable changes to this project. Dates are the day the work landed on `main`
 
 ### Sky Islands
 
+- Repository tidied: the previous versions kept in `legacy/` and one-off scripts are gone; they remain in the Git history.
 - New interface identity: cloth woven in two languages, tied with red cord. Each island has its own Thai or Japanese
   textile pattern on its labels, navigation tab and card.
 - The studio island is now an airship with a big screen that cycles through videos, partner pages and tournaments,

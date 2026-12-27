@@ -57,7 +57,7 @@ The islands are drawn with [three.js](https://threejs.org), bundled in the repo,
 CDN and no build step. There are no downloaded models: every building, tree and character is
 shaped in code ([`js/scene/three/`](js/scene/three)).
 
-- About 84,000 blades of grass bend in one shared wind that rolls across the whole world. They part
+- About 74,000 blades of grass bend in one shared wind that rolls across the whole world. They part
   around the mascot and the mouse, and ripple when the mascot lands.
 - One material lights everything: two-step anime shading, real sun shadows, passing cloud shadows
   and a haze matched to the sky. Bloom, light shafts and colour grading follow.
@@ -70,7 +70,7 @@ shaped in code ([`js/scene/three/`](js/scene/three)).
 - Nothing is drawn while the resume is open or the tab is hidden.
 
 ```
-index.html · css/style.css
+index.html · css/  style.css (layout) · cloth.css (visual identity)
 js/     main.js · i18n.js · audio.js
         scene/   camera · characters · effects · three/ (islands, materials, renderer)
         vendor/  three.js
@@ -78,7 +78,6 @@ js/     main.js · i18n.js · audio.js
         data/    content.js · islands.js
 assets/ images · audio · PDFs
 tools/  asset scripts · dev server
-legacy/ earlier versions: the walkable 2D room and the raymarched islands (not loaded)
 ```
 
 ## Run locally

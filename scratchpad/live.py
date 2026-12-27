@@ -1,99 +1,21 @@
-# ============================================
-# live.py — เทสเว็บ "ตัวจริงบนอินเทอร์เน็ต" (ไม่ใช่ localhost)
-#   ใช้หลัง deploy ทุกครั้ง — เช็คว่าโหลดครบ ไม่มี 404 ซ่อน และเปิด panel ได้จริง
-# ============================================
-import json
-import os
-import sys
-import time
-
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from drive import CDP, launch  # noqa: E402
-
-URL = 'https://gatipnw.github.io/'
-
-
-def main():
-    proc, ws = launch()
-    c = None
-    bad = []
-    try:
-        c = CDP(ws)
-        c.send('Page.enable')
-        c.send('Runtime.enable')
-        c.send('Network.enable')
-        c.send('Page.navigate', url=URL)
-
-        # เก็บ response code ทุกไฟล์ที่เว็บขอ
-        c.js("window.__errs=[];addEventListener('error',e=>__errs.push(''+e.message))")
-        for _ in range(14):
-            c.send('Page.bringToFront')
-            time.sleep(0.6)
-            if c.js("!!document.getElementById('intro-logo')?.getBoundingClientRect().width"):
-                break
-        time.sleep(2.5)
-        c.send('Page.bringToFront')
-        print('title =', c.js('document.title'))
-        c.shot('live-01-title')
-
-        c.js("document.getElementById('intro').dispatchEvent("
-             "new PointerEvent('pointerdown',{bubbles:true}))")
-        for _ in range(24):
-            c.send('Page.bringToFront')
-            c.js("document.getElementById('intro-skip')?.click()")
-            c.js("document.querySelector('#lang-pick button, .choice-btn')?.click()")
-            time.sleep(0.5)
-            if c.js('!!(window.__game && window.__game.inGame)'):
-                break
-        ingame = c.js('window.__game && window.__game.inGame')
-        print('เข้าห้องได้ =', ingame)
-        if not ingame:
-            bad.append('เข้าห้องไม่ได้')
-        c.shot('live-02-room')
-
-        # เปิดครบทุกโซน + ทุกภาษา (ย่อ: 3 โซนตัวแทน × 3 ภาษา)
-        for lang in ('th', 'en', 'ja'):
-            for _ in range(4):
-                if c.js('document.documentElement.lang') == lang:
-                    break
-                c.js("document.getElementById('lang-btn').click()")
-                time.sleep(0.3)
-            for pid in ('arcade-1', 'event', 'network'):
-                c.send('Page.bringToFront')
-                c.js(f"window.__game.panels.open('{pid}')")
-                time.sleep(0.5)
-                n = c.js("document.getElementById('panel-body')?.textContent?.length")
-                if not n:
-                    bad.append(f'{lang}/{pid} เนื้อหาว่าง')
-                c.js("window.__game.panels.close()")
-                time.sleep(0.2)
-            print(f'  ภาษา {lang}: ok')
-
-        # ภาพที่โหลดไม่สำเร็จ
-        broken = c.js("""JSON.stringify([...document.images]
-          .filter(i => i.complete && i.naturalWidth === 0).map(i => i.src).slice(0, 10))""")
-        print('ภาพที่โหลดไม่ขึ้น =', broken)
-        if broken and broken != '[]':
-            bad.append('ภาพโหลดไม่ขึ้น: ' + broken)
-
-        errs = c.js("JSON.stringify(window.__errs || [])")
-        print('JS errors =', errs)
-        if errs and errs not in ('[]', 'null'):
-            bad.append('js:' + errs)
-
-        c.shot('live-03-resume')
-        print('\n' + ('🎉 เว็บจริงใช้งานได้ครบ' if not bad else '❌ พบปัญหา:'))
-        for b in bad:
-            print('  -', b)
-    finally:
-        if c:
-            c.close()
-        proc.terminate()
+# live.py — ตรวจเว็บจริงหลัง deploy: ฉากขึ้น · ไม่มีไฟล์ 404 · ถ่าย 3 จอ   python scratchpad/live.py W H lang OUT.jpg   (ต้องเปิด tools/serve.py ค้างไว้ ใช้เปิดแท็บแรก)
+import sys,time,json,io,base64,os; sys.path.insert(0,os.path.dirname(os.path.abspath(__file__))); import v3
+from PIL import Image
+W,H,lang,out=int(sys.argv[1]),int(sys.argv[2]),sys.argv[3],sys.argv[4]
+p=v3.Page(); v3.BASE='https://gatipnw.github.io/'; ims=[]
+def shot():
+    for _ in range(12): time.sleep(.2); p.c.send('Page.bringToFront')
+    ims.append(Image.open(io.BytesIO(base64.b64decode(p.c.send('Page.captureScreenshot',format='png')['data']))).convert('RGB'))
+try:
+    p.size(W,H,W<800); p.c.send('Page.navigate',url=v3.BASE+f'?lang={lang}'); t=time.time()
+    for _ in range(200):
+        time.sleep(.15); p.c.send('Page.bringToFront')
         try:
-            proc.wait(timeout=6)
-        except Exception:
-            proc.kill()
-
-
-if __name__ == '__main__':
-    main()
+            if p.js('!!window.__game&&__game.scene.live&&!__game.scene.intro'): break
+        except Exception: pass
+    print(W,'live',p.js('__game.scene.live'),round(time.time()-t,1),'s'); shot()
+    p.js("localStorage.setItem('tour','done');__game.explore()"); shot(); p.js("__game.open('book-content')"); shot()
+    print('bad files',p.js("JSON.stringify(performance.getEntriesByType('resource').filter(r=>r.responseStatus>=400).map(r=>r.name))"),'n',p.js("performance.getEntriesByType('resource').length"))
+    u=json.loads(p.js("JSON.stringify([...document.querySelectorAll('link[rel=stylesheet]')].map(x=>x.href))")); print(u[-2:])
+    sh=Image.new('RGB',(W*3,H)); [sh.paste(m,(i*W,0)) for i,m in enumerate(ims)]; sh.save(out,quality=85)
+finally: p.close()
